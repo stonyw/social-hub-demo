@@ -52,16 +52,19 @@ CREATE TABLE IF NOT EXISTS content_item (
   UNIQUE(platform, platform_id)
 );
 
-CREATE TABLE IF NOT EXISTS item_metrics_snapshot (
+CREATE TABLE IF NOT EXISTS item_detail_snapshot (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   item_id INTEGER NOT NULL,
-  sampled_at TEXT NOT NULL,
+  fetched_at TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'detail',
+  title TEXT,
+  published_at TEXT,
   like_count INTEGER,
   comment_count INTEGER,
   collect_count INTEGER,
   share_count INTEGER,
-  play_count INTEGER,
-  source TEXT NOT NULL DEFAULT 'card'
+  cover_url TEXT,
+  playable_url TEXT
 );
 
 CREATE TABLE IF NOT EXISTS setting (
@@ -118,7 +121,7 @@ CREATE TABLE IF NOT EXISTS analysis_report (
 );
 
 CREATE INDEX IF NOT EXISTS idx_item_account ON content_item(account_id);
-CREATE INDEX IF NOT EXISTS idx_metrics_item ON item_metrics_snapshot(item_id, sampled_at);
+CREATE INDEX IF NOT EXISTS idx_detail_snapshot_item ON item_detail_snapshot(item_id, fetched_at);
 CREATE INDEX IF NOT EXISTS idx_run_account ON collect_run(account_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_artifact_item ON artifact(item_id);
 CREATE INDEX IF NOT EXISTS idx_llm_usage_role ON llm_usage(role, created_at);
@@ -127,13 +130,41 @@ CREATE INDEX IF NOT EXISTS idx_analysis_report_item ON analysis_report(item_id, 
 `;
 
 export function applySchema(db: DatabaseSync): void {
+  migrateDetailSnapshot(db);
   db.exec(SCHEMA);
   ensureColumn(db, 'analysis_report', 'features_json', 'TEXT');
   ensureColumn(db, 'analysis_report', 'degraded_json', 'TEXT');
 }
 
-function ensureColumn(db: DatabaseSync, table: string, column: string, definition: string): void {
+function migrateDetailSnapshot(db: DatabaseSync): void {
+  const exists = (name: string): boolean =>
+    db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
+
+  if (exists('item_metrics_snapshot') && !exists('item_detail_snapshot')) {
+    db.exec('ALTER TABLE item_metrics_snapshot RENAME TO item_detail_snapshot');
+  }
+  if (!exists('item_detail_snapshot')) return;
+
+  db.exec('DROP INDEX IF EXISTS idx_metrics_item');
+  const columns = columnNames(db, 'item_detail_snapshot');
+  if (columns.has('sampled_at') && !columns.has('fetched_at')) {
+    db.exec('ALTER TABLE item_detail_snapshot RENAME COLUMN sampled_at TO fetched_at');
+  }
+  if (columns.has('play_count')) {
+    db.exec('ALTER TABLE item_detail_snapshot DROP COLUMN play_count');
+  }
+  ensureColumn(db, 'item_detail_snapshot', 'title', 'TEXT');
+  ensureColumn(db, 'item_detail_snapshot', 'published_at', 'TEXT');
+  ensureColumn(db, 'item_detail_snapshot', 'cover_url', 'TEXT');
+  ensureColumn(db, 'item_detail_snapshot', 'playable_url', 'TEXT');
+}
+
+function columnNames(db: DatabaseSync, table: string): Set<string> {
   const columns = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[];
-  if (columns.some((entry) => entry.name === column)) return;
+  return new Set(columns.map((entry) => entry.name));
+}
+
+function ensureColumn(db: DatabaseSync, table: string, column: string, definition: string): void {
+  if (columnNames(db, table).has(column)) return;
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }

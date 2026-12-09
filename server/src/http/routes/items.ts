@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { listItems } from '../../db/repo';
+import { getItem, listDetailSnapshots, listItems } from '../../db/repo';
 
 export function registerItems(app: FastifyInstance): void {
   app.get('/api/items', async (request) => {
@@ -27,5 +27,12 @@ export function registerItems(app: FastifyInstance): void {
     const item = listItems({ id, limit: 1, offset: 0 }).items[0];
     if (!item) return reply.code(404).send({ error: 'not_found' });
     return item;
+  });
+
+  app.get('/api/items/:id/snapshots', async (request, reply) => {
+    const id = Number((request.params as { id: string }).id);
+    if (!getItem(id)) return reply.code(404).send({ error: 'not_found' });
+    const limit = Math.min(Number((request.query as { limit?: string }).limit ?? 200) || 200, 1000);
+    return { snapshots: listDetailSnapshots(id, limit) };
   });
 }

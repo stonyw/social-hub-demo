@@ -5,7 +5,7 @@ import {
   createRun,
   finishRun,
   getAccount,
-  insertMetricsSnapshot,
+  insertDetailSnapshot,
   listAccounts,
   markAccountSuccess,
   startRun,
@@ -134,7 +134,15 @@ async function runJob(job: Job): Promise<void> {
           publishedAt: item.published_at ?? null,
           isTop: item.is_top ?? false,
         });
-        if (item.metrics) insertMetricsSnapshot(row.id, item.metrics, 'card');
+        if (item.metrics) {
+          insertDetailSnapshot(row.id, {
+            source: 'card',
+            title: item.title,
+            publishedAt: item.published_at ?? null,
+            metrics: item.metrics,
+            coverUrl: item.cover_url ?? null,
+          });
+        }
 
         if (!isNew || details >= DETAIL_LIMIT) continue;
         details += 1;
@@ -153,7 +161,14 @@ async function runJob(job: Job): Promise<void> {
           publishedAt: detail.publishedAt,
           isTop: item.is_top ?? false,
         });
-        insertMetricsSnapshot(row.id, detail.metrics, 'detail');
+        insertDetailSnapshot(row.id, {
+          source: 'detail',
+          title: detail.title,
+          publishedAt: detail.publishedAt,
+          metrics: detail.metrics,
+          coverUrl: detail.coverUrl,
+          playableUrl: detail.videoUrl,
+        });
       }
 
       return {

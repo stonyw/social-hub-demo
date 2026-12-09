@@ -199,7 +199,6 @@ export async function fetchAccountCards(page: Page, secUid: string): Promise<Acc
       comment: null,
       collect: null,
       share: null,
-      play: null,
     },
   }));
 
@@ -233,7 +232,6 @@ export async function fetchItemDetail(page: Page, videoId: string): Promise<Item
       comment: parseCount(raw.comment),
       collect: parseCount(raw.collect),
       share: parseCount(raw.share),
-      play: null,
     },
     videoUrl,
     blocked,

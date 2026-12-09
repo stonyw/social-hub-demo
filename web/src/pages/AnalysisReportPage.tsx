@@ -34,7 +34,7 @@ import {
   useGetReportQuery,
 } from '../api/analysis';
 import { getToken } from '../api/base';
-import { useGetItemQuery } from '../api/items';
+import { useGetItemQuery, useGetItemSnapshotsQuery } from '../api/items';
 
 const SEGMENT_COLOR: Record<string, string> = {
   Hook: '#d32f2f',
@@ -367,6 +367,53 @@ function RunsCard({ itemId }: { itemId: number }) {
   );
 }
 
+function SnapshotsTab({ itemId }: { itemId: number }) {
+  const { data, isLoading } = useGetItemSnapshotsQuery(itemId);
+
+  if (isLoading) return <LinearProgress />;
+  const snapshots = data?.snapshots ?? [];
+  if (snapshots.length === 0) return <Alert severity="info">还没有详情快照。</Alert>;
+
+  return (
+    <Paper sx={{ p: 2 }}>
+      <Typography variant="subtitle1" gutterBottom>
+        详情快照（每次抓取单独一条，不覆盖历史）
+      </Typography>
+      <Box sx={{ overflowX: 'auto' }}>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>抓取时间</TableCell>
+              <TableCell>来源</TableCell>
+              <TableCell>赞</TableCell>
+              <TableCell>评</TableCell>
+              <TableCell>藏</TableCell>
+              <TableCell>转</TableCell>
+              <TableCell>标题</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {snapshots.map((snapshot) => (
+              <TableRow key={snapshot.id} hover>
+                <TableCell>{new Date(snapshot.fetchedAt).toLocaleString('zh-CN')}</TableCell>
+                <TableCell>{snapshot.source === 'detail' ? '详情页' : '主页卡片'}</TableCell>
+                <TableCell>{formatCount(snapshot.metrics.like)}</TableCell>
+                <TableCell>{formatCount(snapshot.metrics.comment)}</TableCell>
+                <TableCell>{formatCount(snapshot.metrics.collect)}</TableCell>
+                <TableCell>{formatCount(snapshot.metrics.share)}</TableCell>
+                <TableCell sx={{ maxWidth: 280, wordBreak: 'break-word' }}>{snapshot.title || '—'}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        可播放地址仅作来源记录（可能失效），播放以缓存文件为准。
+      </Typography>
+    </Paper>
+  );
+}
+
 export default function AnalysisReportPage() {
   const { itemId } = useParams<{ itemId: string }>();
   const id = Number(itemId);
@@ -399,7 +446,7 @@ export default function AnalysisReportPage() {
           <Typography variant="h6">{item?.title || item?.platformId || '—'}</Typography>
           <Typography variant="body2" color="text.secondary">
             {item?.accountName || '未知账号'} · 发布 {item?.publishedAt ? new Date(item.publishedAt).toLocaleString('zh-CN') : '—'} ·
-            数据观察 {item?.metricsSampledAt ? new Date(item.metricsSampledAt).toLocaleString('zh-CN') : '—'}
+            数据观察 {item?.detailFetchedAt ? new Date(item.detailFetchedAt).toLocaleString('zh-CN') : '—'}
           </Typography>
           {item && (
             <Stack direction="row" spacing={3} sx={{ mt: 1.5 }} flexWrap="wrap" useFlexGap>
@@ -455,6 +502,7 @@ export default function AnalysisReportPage() {
           <Tab label="拆解报告" />
           <Tab label="时间轴信号" />
           <Tab label="转写" />
+          <Tab label="指标快照" />
           <Tab label="原始物料" />
         </Tabs>
 
@@ -466,7 +514,8 @@ export default function AnalysisReportPage() {
           ) : (
             <Alert severity="info">还没有转写结果。</Alert>
           ))}
-        {tab === 3 && (
+        {tab === 3 && <SnapshotsTab itemId={id} />}
+        {tab === 4 && (
           <Paper sx={{ p: 2 }}>
             <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
               {item?.cacheState === 'cached' && (

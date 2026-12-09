@@ -93,7 +93,7 @@ function ItemTable({ items }: { items: ContentItem[] }) {
           <TableCell>发布时间</TableCell>
           <TableCell>赞/评/藏/转</TableCell>
           <TableCell>相对热度</TableCell>
-          <TableCell>指标采样</TableCell>
+          <TableCell>详情抓取</TableCell>
           <TableCell>分析状态</TableCell>
           <TableCell>缓存</TableCell>
           <TableCell>操作</TableCell>
@@ -124,7 +124,7 @@ function ItemTable({ items }: { items: ContentItem[] }) {
                 {item.relativeHeat === null ? '—' : `${item.relativeHeat.toFixed(1)}×`}
               </TableCell>
               <TableCell>
-                {item.metricsSampledAt ? new Date(item.metricsSampledAt).toLocaleString('zh-CN') : '—'}
+                {item.detailFetchedAt ? new Date(item.detailFetchedAt).toLocaleString('zh-CN') : '—'}
               </TableCell>
               <TableCell>
                 <Chip size="small" color={analysis.color} label={analysis.label} />

@@ -70,7 +70,18 @@ export interface ItemMetrics {
   comment: number | null;
   collect: number | null;
   share: number | null;
-  play: number | null;
+}
+
+export interface ItemDetailSnapshot {
+  id: number;
+  itemId: number;
+  fetchedAt: string;
+  source: 'card' | 'detail';
+  title: string | null;
+  publishedAt: string | null;
+  metrics: ItemMetrics;
+  coverUrl: string | null;
+  playableUrl: string | null;
 }
 
 export interface ContentItem {
@@ -94,7 +105,7 @@ export interface ContentItem {
   relativeHeat: number | null;
   artifacts: string[];
   metrics: ItemMetrics;
-  metricsSampledAt: string | null;
+  detailFetchedAt: string | null;
 }
 
 export interface CollectorItem {

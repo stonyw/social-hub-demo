@@ -6,6 +6,7 @@ import type {
   AnalysisRun,
   AnalysisSegment,
   FeatureDegradation,
+  ItemDetailSnapshot,
   LocalFeatures,
   CollectRun,
   ContentItem,
@@ -283,13 +284,72 @@ export function upsertItem(input: ItemUpsertInput): { item: ItemRow; isNew: bool
   return { item, isNew: false };
 }
 
-export function insertMetricsSnapshot(itemId: number, metrics: ItemMetrics, source: 'card' | 'detail'): void {
+export interface DetailSnapshotInput {
+  source: 'card' | 'detail';
+  title?: string | null;
+  publishedAt?: string | null;
+  metrics: ItemMetrics;
+  coverUrl?: string | null;
+  playableUrl?: string | null;
+}
+
+export function insertDetailSnapshot(itemId: number, input: DetailSnapshotInput): void {
   getDb()
     .prepare(
-      `INSERT INTO item_metrics_snapshot (item_id, sampled_at, like_count, comment_count, collect_count, share_count, play_count, source)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO item_detail_snapshot
+         (item_id, fetched_at, source, title, published_at, like_count, comment_count, collect_count, share_count, cover_url, playable_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(itemId, nowIso(), metrics.like, metrics.comment, metrics.collect, metrics.share, metrics.play, source);
+    .run(
+      itemId,
+      nowIso(),
+      input.source,
+      input.title ?? null,
+      input.publishedAt ?? null,
+      input.metrics.like,
+      input.metrics.comment,
+      input.metrics.collect,
+      input.metrics.share,
+      input.coverUrl ?? null,
+      input.playableUrl ?? null,
+    );
+}
+
+interface DetailSnapshotRow {
+  id: number;
+  item_id: number;
+  fetched_at: string;
+  source: 'card' | 'detail';
+  title: string | null;
+  published_at: string | null;
+  like_count: number | null;
+  comment_count: number | null;
+  collect_count: number | null;
+  share_count: number | null;
+  cover_url: string | null;
+  playable_url: string | null;
+}
+
+export function listDetailSnapshots(itemId: number, limit = 200): ItemDetailSnapshot[] {
+  const rows = getDb()
+    .prepare('SELECT * FROM item_detail_snapshot WHERE item_id = ? ORDER BY fetched_at DESC, id DESC LIMIT ?')
+    .all(itemId, limit) as unknown as DetailSnapshotRow[];
+  return rows.map((row) => ({
+    id: row.id,
+    itemId: row.item_id,
+    fetchedAt: row.fetched_at,
+    source: row.source,
+    title: row.title,
+    publishedAt: row.published_at,
+    metrics: {
+      like: row.like_count,
+      comment: row.comment_count,
+      collect: row.collect_count,
+      share: row.share_count,
+    },
+    coverUrl: row.cover_url,
+    playableUrl: row.playable_url,
+  }));
 }
 
 export interface ItemWithMetrics extends ItemRow {
@@ -299,8 +359,7 @@ export interface ItemWithMetrics extends ItemRow {
   comment_count: number | null;
   collect_count: number | null;
   share_count: number | null;
-  play_count: number | null;
-  metrics_sampled_at: string | null;
+  detail_fetched_at: string | null;
 }
 
 export function listItems(filter: {
@@ -334,11 +393,11 @@ export function listItems(filter: {
   const rows = db
     .prepare(
       `SELECT i.*, a.name AS account_name, a.baseline_likes,
-              m.like_count, m.comment_count, m.collect_count, m.share_count, m.play_count, m.sampled_at AS metrics_sampled_at
+              m.like_count, m.comment_count, m.collect_count, m.share_count, m.fetched_at AS detail_fetched_at
        FROM content_item i
        LEFT JOIN account a ON a.id = i.account_id
-       LEFT JOIN item_metrics_snapshot m
-         ON m.id = (SELECT id FROM item_metrics_snapshot WHERE item_id = i.id ORDER BY sampled_at DESC, id DESC LIMIT 1)
+       LEFT JOIN item_detail_snapshot m
+         ON m.id = (SELECT id FROM item_detail_snapshot WHERE item_id = i.id ORDER BY fetched_at DESC, id DESC LIMIT 1)
        ${where}
        ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id DESC
        LIMIT ? OFFSET ?`,
@@ -389,9 +448,8 @@ export function listItems(filter: {
         comment: row.comment_count,
         collect: row.collect_count,
         share: row.share_count,
-        play: row.play_count,
       },
-      metricsSampledAt: row.metrics_sampled_at,
+      detailFetchedAt: row.detail_fetched_at,
     })),
   };
 }
@@ -413,8 +471,8 @@ export function listAccountItemLikes(accountId: number, limit: number): AccountI
     .prepare(
       `SELECT i.id, i.published_at, i.is_top, m.like_count
        FROM content_item i
-       LEFT JOIN item_metrics_snapshot m
-         ON m.id = (SELECT id FROM item_metrics_snapshot WHERE item_id = i.id ORDER BY sampled_at DESC, id DESC LIMIT 1)
+       LEFT JOIN item_detail_snapshot m
+         ON m.id = (SELECT id FROM item_detail_snapshot WHERE item_id = i.id ORDER BY fetched_at DESC, id DESC LIMIT 1)
        WHERE i.account_id = ?
        ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC
        LIMIT ?`,
@@ -431,8 +489,8 @@ export function setAccountBaseline(id: number, baselineLikes: number | null, pos
 export function latestItemMetrics(itemId: number): ItemMetrics {
   const row = getDb()
     .prepare(
-      `SELECT like_count, comment_count, collect_count, share_count, play_count
-       FROM item_metrics_snapshot WHERE item_id = ? ORDER BY sampled_at DESC, id DESC LIMIT 1`,
+      `SELECT like_count, comment_count, collect_count, share_count
+       FROM item_detail_snapshot WHERE item_id = ? ORDER BY fetched_at DESC, id DESC LIMIT 1`,
     )
     .get(itemId) as
     | {
@@ -440,7 +498,6 @@ export function latestItemMetrics(itemId: number): ItemMetrics {
         comment_count: number | null;
         collect_count: number | null;
         share_count: number | null;
-        play_count: number | null;
       }
     | undefined;
   return {
@@ -448,7 +505,6 @@ export function latestItemMetrics(itemId: number): ItemMetrics {
     comment: row?.comment_count ?? null,
     collect: row?.collect_count ?? null,
     share: row?.share_count ?? null,
-    play: row?.play_count ?? null,
   };
 }
 

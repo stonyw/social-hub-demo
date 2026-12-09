@@ -1,9 +1,13 @@
-import type { ContentItem } from '@shared/types';
+import type { ContentItem, ItemDetailSnapshot } from '@shared/types';
 import { api } from './base';
 
 export interface ItemsResponse {
   items: ContentItem[];
   total: number;
+}
+
+export interface ItemSnapshotsResponse {
+  snapshots: ItemDetailSnapshot[];
 }
 
 export interface ItemsQuery {
@@ -24,7 +28,11 @@ export const itemsApi = api.injectEndpoints({
       query: (id) => `/items/${id}`,
       providesTags: ['Item'],
     }),
+    getItemSnapshots: builder.query<ItemSnapshotsResponse, number>({
+      query: (id) => `/items/${id}/snapshots`,
+      providesTags: ['Item'],
+    }),
   }),
 });
 
-export const { useGetItemsQuery, useGetItemQuery } = itemsApi;
+export const { useGetItemsQuery, useGetItemQuery, useGetItemSnapshotsQuery } = itemsApi;
