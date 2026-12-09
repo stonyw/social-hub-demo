@@ -11,20 +11,25 @@ export interface DouyinLoginState {
 
 const BLOCK_TEXT_PATTERN = /请完成下列验证|安全验证|访问过于频繁|滑动验证|人机验证/;
 
+// In-page scripts are passed as strings so the TypeScript runner cannot inject helpers into the browser context.
+const BLOCK_SCRIPT = `(() => {
+  const nodes = Array.from(document.querySelectorAll('[id*="captcha"], [class*="captcha"], [data-e2e*="verify"]'))
+    .filter((element) => !/nocaptcha/i.test(element.id + ' ' + String(element.className)))
+    .filter((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.width > 40 && rect.height > 40;
+    });
+  return {
+    text: document.body ? document.body.innerText : '',
+    url: location.href,
+    hasCaptchaNode: nodes.length > 0,
+  };
+})()`;
+
+const LOGIN_PANEL_SCRIPT = `Boolean(document.querySelector('[data-e2e="login-panel"], [class*="login-panel"], [id*="login"]'))`;
+
 export async function detectBlock(page: Page): Promise<boolean> {
-  const info = await page.evaluate(() => {
-    const nodes = Array.from(document.querySelectorAll('[id*="captcha"], [class*="captcha"], [data-e2e*="verify"]'))
-      .filter((element) => !/nocaptcha/i.test(`${element.id} ${String(element.className)}`))
-      .filter((element) => {
-        const rect = element.getBoundingClientRect();
-        return rect.width > 40 && rect.height > 40;
-      });
-    return {
-      text: document.body?.innerText ?? '',
-      url: location.href,
-      hasCaptchaNode: nodes.length > 0,
-    };
-  });
+  const info = (await page.evaluate(BLOCK_SCRIPT)) as { text: string; url: string; hasCaptchaNode: boolean };
   return info.hasCaptchaNode || BLOCK_TEXT_PATTERN.test(info.text) || /verify|captcha|sec_verify/i.test(info.url);
 }
 
@@ -34,9 +39,7 @@ export async function probeLogin(page: Page): Promise<DouyinLoginState> {
 
   const cookies = await page.cookies('https://www.douyin.com');
   const hasSession = cookies.some((cookie) => ['sessionid', 'sid_tt', 'sessionid_ss'].includes(cookie.name));
-  const hasLoginPanel = await page.evaluate(
-    () => Boolean(document.querySelector('[data-e2e="login-panel"], [class*="login-panel"], [id*="login"]')),
-  );
+  const hasLoginPanel = (await page.evaluate(LOGIN_PANEL_SCRIPT)) as boolean;
   const blocked = await detectBlock(page);
 
   return {
