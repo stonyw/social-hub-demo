@@ -7,6 +7,7 @@ import { withPage } from '../collectors/chrome';
 import { fetchItemDetail } from '../collectors/douyin/adapter';
 import { getItem, setItemCache } from '../db/repo';
 import { logger } from '../logger';
+import { applyDetail } from '../monitoring/detail';
 import { enforceQuota, itemDir } from './cache';
 
 const MAX_BYTES = 300 * 1024 * 1024;
@@ -20,6 +21,7 @@ export async function downloadItemVideo(itemId: number): Promise<{ path: string;
 
   const detail = await withPage('douyin', (page) => fetchItemDetail(page, item.platform_id));
   if (detail.blocked) throw new Error('blocked');
+  applyDetail(itemId, detail);
   if (!detail.videoUrl) throw new Error('video_url_unavailable');
 
   const dir = itemDir(item.platform, item.platform_id);

@@ -319,6 +319,19 @@ export function insertDetailSnapshot(itemId: number, input: DetailSnapshotInput)
     );
 }
 
+export function pruneDetailSnapshots(cutoffIso: string): number {
+  const result = getDb()
+    .prepare(
+      `DELETE FROM item_detail_snapshot
+       WHERE fetched_at < ?
+         AND id NOT IN (
+           SELECT MAX(id) FROM item_detail_snapshot WHERE fetched_at < ? GROUP BY item_id, strftime('%Y-%W', fetched_at)
+         )`,
+    )
+    .run(cutoffIso, cutoffIso);
+  return Number(result.changes);
+}
+
 interface DetailSnapshotRow {
   id: number;
   item_id: number;

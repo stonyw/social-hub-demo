@@ -16,13 +16,12 @@ import { eventBus } from '../events';
 import { logger } from '../logger';
 import { enqueueMonitoringDownloads } from '../media/queue';
 import { sleep, withPage } from './chrome';
-import { fetchAccountCards, fetchItemDetail } from './douyin/adapter';
+import { fetchAccountCards } from './douyin/adapter';
 import { hasSessionCookies, publishBlockGuidance } from './douyin/login';
 import { saveRaw } from './raw';
 
 const JITTER_MIN_MS = 2_500;
 const JITTER_MAX_MS = 6_000;
-const DETAIL_LIMIT = 5;
 const FIRST_SCRAPE_LIMIT = 20;
 const BLOCK_COOLDOWN_MS = 15 * 60_000;
 const COOLDOWN_POLL_MS = 5_000;
@@ -129,7 +128,6 @@ async function runJob(job: Job): Promise<void> {
         throw new CollectError('feed_unavailable', '作品列表不可用（未登录或页面返回异常）');
       }
 
-      let details = 0;
       let entered = 0;
       const scoped = countItems(account.id) === 0 ? firstScrapeScope(cards.items) : cards.items;
       for (const item of scoped) {
@@ -153,32 +151,6 @@ async function runJob(job: Job): Promise<void> {
           });
         }
         if (isNew) entered += 1;
-
-        if (!isNew || details >= DETAIL_LIMIT) continue;
-        details += 1;
-        await jitter();
-        const detail = await fetchItemDetail(page, item.id);
-        if (detail.blocked) throw new CollectError('blocked', '作品详情页出现验证码或风控页面');
-        saveRaw('douyin-detail', detail.raw);
-        upsertItem({
-          platform: 'douyin',
-          platformId: item.id,
-          accountId: account.id,
-          title: detail.title,
-          text: detail.text,
-          url: item.url,
-          coverUrl: detail.coverUrl,
-          publishedAt: detail.publishedAt,
-          isTop: item.is_top ?? false,
-        });
-        insertDetailSnapshot(row.id, {
-          source: 'detail',
-          title: detail.title,
-          publishedAt: detail.publishedAt,
-          metrics: detail.metrics,
-          coverUrl: detail.coverUrl,
-          playableUrl: detail.videoUrl,
-        });
       }
 
       return {
