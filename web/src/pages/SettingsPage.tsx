@@ -29,6 +29,7 @@ import {
   useSetLanMutation,
 } from '../api/access';
 import PagePlaceholder from '../components/PagePlaceholder';
+import LlmPanel from './settings/LlmPanel';
 
 function AccessPanel() {
   const { data: status, isLoading } = useGetAccessStatusQuery();
@@ -153,7 +154,7 @@ export default function SettingsPage() {
         <Tab label="通用" />
       </Tabs>
       {tab === 0 && <AccessPanel />}
-      {tab === 1 && <PagePlaceholder title="模型配置" description="多 LLM 接口与用途路由将在 P3 落地。" />}
+      {tab === 1 && <LlmPanel />}
       {tab === 2 && <PagePlaceholder title="通用" description="缓存配额与采集频率上限将在 P2/P4 落地。" />}
     </Box>
   );

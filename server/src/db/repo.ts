@@ -467,6 +467,52 @@ export function listArtifacts(itemId: number): ArtifactRow[] {
   return getDb().prepare('SELECT * FROM artifact WHERE item_id = ? ORDER BY id').all(itemId) as unknown as ArtifactRow[];
 }
 
+export interface LlmUsageInput {
+  role: string;
+  endpointName: string;
+  model: string;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  itemId?: number | null;
+}
+
+export function insertLlmUsage(input: LlmUsageInput): void {
+  getDb()
+    .prepare(
+      `INSERT INTO llm_usage (role, endpoint_name, model, prompt_tokens, completion_tokens, item_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      input.role,
+      input.endpointName,
+      input.model,
+      input.promptTokens,
+      input.completionTokens,
+      input.itemId ?? null,
+      nowIso(),
+    );
+}
+
+export interface LlmUsageSummary {
+  role: string;
+  endpoint_name: string;
+  model: string;
+  calls: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+}
+
+export function llmUsageSummary(): LlmUsageSummary[] {
+  return getDb()
+    .prepare(
+      `SELECT role, endpoint_name, model, COUNT(*) AS calls,
+              COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+              COALESCE(SUM(completion_tokens), 0) AS completion_tokens
+       FROM llm_usage GROUP BY role, endpoint_name, model ORDER BY role, endpoint_name`,
+    )
+    .all() as unknown as LlmUsageSummary[];
+}
+
 export function getSetting(key: string): string | null {
   const row = getDb().prepare('SELECT value FROM setting WHERE key = ?').get(key) as { value: string } | undefined;
   return row ? row.value : null;

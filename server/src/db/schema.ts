@@ -79,10 +79,22 @@ CREATE TABLE IF NOT EXISTS artifact (
   UNIQUE(item_id, kind)
 );
 
+CREATE TABLE IF NOT EXISTS llm_usage (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  role TEXT NOT NULL,
+  endpoint_name TEXT NOT NULL,
+  model TEXT NOT NULL,
+  prompt_tokens INTEGER,
+  completion_tokens INTEGER,
+  item_id INTEGER,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_item_account ON content_item(account_id);
 CREATE INDEX IF NOT EXISTS idx_metrics_item ON item_metrics_snapshot(item_id, sampled_at);
 CREATE INDEX IF NOT EXISTS idx_run_account ON collect_run(account_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_artifact_item ON artifact(item_id);
+CREATE INDEX IF NOT EXISTS idx_llm_usage_role ON llm_usage(role, created_at);
 `;
 
 export function applySchema(db: DatabaseSync): void {
