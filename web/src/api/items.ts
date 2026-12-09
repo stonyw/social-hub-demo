@@ -13,9 +13,16 @@ export interface ItemSnapshotsResponse {
 export interface ItemsQuery {
   accountId?: number;
   lifecycle?: string;
+  monitor?: 'monitoring' | 'removed';
   analyzed?: boolean;
   limit?: number;
   offset?: number;
+}
+
+export interface ManualItemResult {
+  itemId: number;
+  isNew: boolean;
+  queued: boolean;
 }
 
 export const itemsApi = api.injectEndpoints({
@@ -32,7 +39,11 @@ export const itemsApi = api.injectEndpoints({
       query: (id) => `/items/${id}/snapshots`,
       providesTags: ['Item'],
     }),
+    addManualItem: builder.mutation<ManualItemResult, string>({
+      query: (url) => ({ url: '/items/manual', method: 'POST', body: { url } }),
+      invalidatesTags: ['Item', 'Media'],
+    }),
   }),
 });
 
-export const { useGetItemsQuery, useGetItemQuery, useGetItemSnapshotsQuery } = itemsApi;
+export const { useGetItemsQuery, useGetItemQuery, useGetItemSnapshotsQuery, useAddManualItemMutation } = itemsApi;

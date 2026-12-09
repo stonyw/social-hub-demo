@@ -34,7 +34,7 @@ import type { ContentItem } from '@shared/types';
 import { useGetAccountsQuery } from '../api/accounts';
 import { useAnalyzeItemMutation } from '../api/analysis';
 import { getToken } from '../api/base';
-import { useGetItemsQuery } from '../api/items';
+import { useGetItemsQuery, useAddManualItemMutation } from '../api/items';
 import {
   useClearMediaCacheMutation,
   useDownloadItemMutation,
@@ -327,11 +327,54 @@ function MediaCacheCard() {
   );
 }
 
+function AddVideoDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [input, setInput] = useState('');
+  const [addVideo, { isLoading, error }] = useAddManualItemMutation();
+
+  const submit = async (): Promise<void> => {
+    const result = await addVideo(input);
+    if ('data' in result) {
+      setInput('');
+      onClose();
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>添加视频</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField
+            label="视频链接或分享口令"
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder="https://www.douyin.com/video/... 或 v.douyin.com/..."
+            fullWidth
+            size="small"
+            required
+          />
+          <Typography variant="body2" color="text.secondary">
+            解析后立即抓一次详情并下载视频，进入视频数据监控库（7 天窗口内每日更新详情）。
+          </Typography>
+          {error && <Alert severity="error">无法识别该视频链接，或详情页出现验证码 / 风控。</Alert>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>取消</Button>
+        <Button variant="contained" disabled={isLoading || input.trim().length < 3} onClick={() => void submit()}>
+          {isLoading ? '解析中…' : '添加'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 export default function AnalysisListPage() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [accountId, setAccountId] = useState<number | undefined>(undefined);
   const [view, setView] = useState<'' | 'breakout' | 'analyzed'>('');
+  const [addOpen, setAddOpen] = useState(false);
   const { data: accounts } = useGetAccountsQuery();
   const { data, isLoading } = useGetItemsQuery({
     accountId,
@@ -381,6 +424,10 @@ export default function AnalysisListPage() {
           <Typography variant="body2" color="text.secondary">
             共 {data?.total ?? 0} 条
           </Typography>
+          <Box sx={{ flexGrow: 1 }} />
+          <Button variant="contained" size="small" onClick={() => setAddOpen(true)}>
+            添加视频
+          </Button>
         </Stack>
 
         {isLoading ? (
@@ -398,6 +445,7 @@ export default function AnalysisListPage() {
         </Alert>
         </Paper>
       </Stack>
+      <AddVideoDialog open={addOpen} onClose={() => setAddOpen(false)} />
     </Box>
   );
 }
