@@ -281,6 +281,7 @@ export function insertMetricsSnapshot(itemId: number, metrics: ItemMetrics, sour
 
 export interface ItemWithMetrics extends ItemRow {
   account_name: string | null;
+  baseline_likes: number | null;
   like_count: number | null;
   comment_count: number | null;
   collect_count: number | null;
@@ -289,17 +290,28 @@ export interface ItemWithMetrics extends ItemRow {
   metrics_sampled_at: string | null;
 }
 
-export function listItems(filter: { accountId?: number; limit: number; offset: number }): {
-  items: ContentItem[];
-  total: number;
-} {
+export function listItems(filter: {
+  accountId?: number;
+  lifecycle?: string;
+  limit: number;
+  offset: number;
+}): { items: ContentItem[]; total: number } {
   const db = getDb();
-  const where = filter.accountId ? 'WHERE i.account_id = ?' : '';
-  const params = filter.accountId ? [filter.accountId] : [];
+  const conditions: string[] = [];
+  const params: (number | string)[] = [];
+  if (filter.accountId !== undefined) {
+    conditions.push('i.account_id = ?');
+    params.push(filter.accountId);
+  }
+  if (filter.lifecycle) {
+    conditions.push('i.lifecycle = ?');
+    params.push(filter.lifecycle);
+  }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
   const rows = db
     .prepare(
-      `SELECT i.*, a.name AS account_name,
+      `SELECT i.*, a.name AS account_name, a.baseline_likes,
               m.like_count, m.comment_count, m.collect_count, m.share_count, m.play_count, m.sampled_at AS metrics_sampled_at
        FROM content_item i
        LEFT JOIN account a ON a.id = i.account_id
@@ -335,6 +347,8 @@ export function listItems(filter: { accountId?: number; limit: number; offset: n
       mediaPath: row.media_path,
       firstSeenAt: row.first_seen_at,
       lastSeenAt: row.last_seen_at,
+      baselineLikes: row.baseline_likes,
+      relativeHeat: row.baseline_likes && row.like_count !== null ? row.like_count / row.baseline_likes : null,
       metrics: {
         like: row.like_count,
         comment: row.comment_count,
@@ -350,6 +364,37 @@ export function listItems(filter: { accountId?: number; limit: number; offset: n
 export function countItems(accountId: number): number {
   const row = getDb().prepare('SELECT COUNT(*) AS n FROM content_item WHERE account_id = ?').get(accountId) as { n: number };
   return Number(row.n);
+}
+
+export interface AccountItemLike {
+  id: number;
+  published_at: string | null;
+  is_top: number;
+  like_count: number | null;
+}
+
+export function listAccountItemLikes(accountId: number, limit: number): AccountItemLike[] {
+  return getDb()
+    .prepare(
+      `SELECT i.id, i.published_at, i.is_top, m.like_count
+       FROM content_item i
+       LEFT JOIN item_metrics_snapshot m
+         ON m.id = (SELECT id FROM item_metrics_snapshot WHERE item_id = i.id ORDER BY sampled_at DESC, id DESC LIMIT 1)
+       WHERE i.account_id = ?
+       ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC
+       LIMIT ?`,
+    )
+    .all(accountId, limit) as unknown as AccountItemLike[];
+}
+
+export function setAccountBaseline(id: number, baselineLikes: number | null, postsPerWeek: number | null): void {
+  getDb()
+    .prepare('UPDATE account SET baseline_likes = ?, posts_per_week = ? WHERE id = ?')
+    .run(baselineLikes, postsPerWeek, id);
+}
+
+export function setItemLifecycle(id: number, lifecycle: string): void {
+  getDb().prepare('UPDATE content_item SET lifecycle = ? WHERE id = ?').run(lifecycle, id);
 }
 
 export function getSetting(key: string): string | null {

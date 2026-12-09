@@ -8,6 +8,7 @@ export interface ItemsResponse {
 
 export interface ItemsQuery {
   accountId?: number;
+  lifecycle?: string;
   limit?: number;
   offset?: number;
 }

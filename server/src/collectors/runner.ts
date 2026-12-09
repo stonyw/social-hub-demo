@@ -1,4 +1,5 @@
 import type { CollectRun } from '@shared/types';
+import { recomputeBaseline } from '../analysis/baseline';
 import {
   countRunsSince,
   createRun,
@@ -163,8 +164,14 @@ async function runJob(job: Job): Promise<void> {
     });
 
     markAccountSuccess(account.id, { name: result.profileName ?? '', followers: result.followers });
+    const baseline = recomputeBaseline(account.id);
     finishRun(job.runId, { status: 'success', items: result.items, rawPath: result.rawPath });
-    publish(job.runId, job.accountId, 'success', `入库 ${result.items} 条作品`);
+    publish(
+      job.runId,
+      job.accountId,
+      'success',
+      `入库 ${result.items} 条作品 · 爆款 ${baseline.breakouts} 条`,
+    );
   } catch (error) {
     const code = error instanceof CollectError ? error.code : null;
     const message = error instanceof Error ? error.message : String(error);

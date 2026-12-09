@@ -91,6 +91,8 @@ export interface ContentItem {
   mediaPath: string | null;
   firstSeenAt: string;
   lastSeenAt: string;
+  baselineLikes: number | null;
+  relativeHeat: number | null;
   metrics: ItemMetrics;
   metricsSampledAt: string | null;
 }

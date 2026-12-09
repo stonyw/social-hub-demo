@@ -11,11 +11,13 @@ import {
   Paper,
   Select,
   Stack,
+  Tab,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableRow,
+  Tabs,
   Typography,
 } from '@mui/material';
 import type { ContentItem } from '@shared/types';
@@ -54,6 +56,7 @@ function ItemTable({ items }: { items: ContentItem[] }) {
           <TableCell>账号</TableCell>
           <TableCell>发布时间</TableCell>
           <TableCell>赞/评/藏/转</TableCell>
+          <TableCell>相对热度</TableCell>
           <TableCell>指标采样</TableCell>
           <TableCell>分析状态</TableCell>
           <TableCell>缓存</TableCell>
@@ -68,6 +71,7 @@ function ItemTable({ items }: { items: ContentItem[] }) {
               <TableCell sx={{ maxWidth: 320 }}>
                 <Stack direction="row" spacing={1} alignItems="center">
                   {item.isTop && <Chip size="small" label="置顶" />}
+                  {item.lifecycle === 'breakout' && <Chip size="small" color="error" label="爆款" />}
                   <Link href={item.url} target="_blank" rel="noreferrer" underline="hover">
                     {item.title || item.platformId}
                   </Link>
@@ -78,6 +82,9 @@ function ItemTable({ items }: { items: ContentItem[] }) {
               <TableCell>
                 {formatCount(item.metrics.like)}/{formatCount(item.metrics.comment)}/{formatCount(item.metrics.collect)}/
                 {formatCount(item.metrics.share)}
+              </TableCell>
+              <TableCell>
+                {item.relativeHeat === null ? '—' : `${item.relativeHeat.toFixed(1)}×`}
               </TableCell>
               <TableCell>
                 {item.metricsSampledAt ? new Date(item.metricsSampledAt).toLocaleString('zh-CN') : '—'}
@@ -98,8 +105,9 @@ function ItemTable({ items }: { items: ContentItem[] }) {
 
 export default function AnalysisListPage() {
   const [accountId, setAccountId] = useState<number | undefined>(undefined);
+  const [lifecycle, setLifecycle] = useState<'' | 'breakout'>('');
   const { data: accounts } = useGetAccountsQuery();
-  const { data, isLoading } = useGetItemsQuery({ accountId, limit: 100 });
+  const { data, isLoading } = useGetItemsQuery({ accountId, lifecycle: lifecycle || undefined, limit: 100 });
 
   return (
     <Box>
@@ -108,6 +116,10 @@ export default function AnalysisListPage() {
       </Typography>
       <Paper sx={{ p: 2 }}>
         <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
+          <Tabs value={lifecycle} onChange={(_event, next: '' | 'breakout') => setLifecycle(next)}>
+            <Tab value="" label="全部作品" />
+            <Tab value="breakout" label="爆款作品" />
+          </Tabs>
           <FormControl size="small" sx={{ minWidth: 200 }}>
             <InputLabel id="account-filter-label">账号</InputLabel>
             <Select
