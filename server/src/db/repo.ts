@@ -1,4 +1,4 @@
-import type { Account, CollectRun, ItemMetrics } from '@shared/types';
+import type { Account, CollectRun, ContentItem, ItemMetrics } from '@shared/types';
 import { getDb, nowIso } from './index';
 
 interface AccountRow {
@@ -277,6 +277,74 @@ export function insertMetricsSnapshot(itemId: number, metrics: ItemMetrics, sour
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(itemId, nowIso(), metrics.like, metrics.comment, metrics.collect, metrics.share, metrics.play, source);
+}
+
+export interface ItemWithMetrics extends ItemRow {
+  account_name: string | null;
+  like_count: number | null;
+  comment_count: number | null;
+  collect_count: number | null;
+  share_count: number | null;
+  play_count: number | null;
+  metrics_sampled_at: string | null;
+}
+
+export function listItems(filter: { accountId?: number; limit: number; offset: number }): {
+  items: ContentItem[];
+  total: number;
+} {
+  const db = getDb();
+  const where = filter.accountId ? 'WHERE i.account_id = ?' : '';
+  const params = filter.accountId ? [filter.accountId] : [];
+
+  const rows = db
+    .prepare(
+      `SELECT i.*, a.name AS account_name,
+              m.like_count, m.comment_count, m.collect_count, m.share_count, m.play_count, m.sampled_at AS metrics_sampled_at
+       FROM content_item i
+       LEFT JOIN account a ON a.id = i.account_id
+       LEFT JOIN item_metrics_snapshot m
+         ON m.id = (SELECT id FROM item_metrics_snapshot WHERE item_id = i.id ORDER BY sampled_at DESC, id DESC LIMIT 1)
+       ${where}
+       ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id DESC
+       LIMIT ? OFFSET ?`,
+    )
+    .all(...params, filter.limit, filter.offset) as unknown as ItemWithMetrics[];
+
+  const total = Number(
+    (db.prepare(`SELECT COUNT(*) AS n FROM content_item i ${where}`).get(...params) as { n: number }).n,
+  );
+
+  return {
+    total,
+    items: rows.map((row) => ({
+      id: row.id,
+      platform: row.platform,
+      platformId: row.platform_id,
+      accountId: row.account_id,
+      accountName: row.account_name,
+      title: row.title,
+      text: row.text,
+      url: row.url,
+      coverUrl: row.cover_url,
+      publishedAt: row.published_at,
+      isTop: row.is_top === 1,
+      lifecycle: row.lifecycle,
+      cacheState: row.cache_state,
+      analysisState: row.analysis_state,
+      mediaPath: row.media_path,
+      firstSeenAt: row.first_seen_at,
+      lastSeenAt: row.last_seen_at,
+      metrics: {
+        like: row.like_count,
+        comment: row.comment_count,
+        collect: row.collect_count,
+        share: row.share_count,
+        play: row.play_count,
+      },
+      metricsSampledAt: row.metrics_sampled_at,
+    })),
+  };
 }
 
 export function countItems(accountId: number): number {

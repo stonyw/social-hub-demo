@@ -11,6 +11,7 @@ import { registerChrome } from './routes/chrome';
 import { registerCollect } from './routes/collect';
 import { registerEnv } from './routes/env';
 import { registerHealth } from './routes/health';
+import { registerItems } from './routes/items';
 import { registerWs } from './routes/ws';
 import { extractToken } from './token';
 
@@ -34,6 +35,7 @@ export async function createApp(): Promise<FastifyInstance> {
   registerChrome(app);
   registerCollect(app);
   registerEnv(app);
+  registerItems(app);
   registerWs(app, (request) => verifyToken(extractToken(request)));
 
   if (fs.existsSync(config.webDist)) {

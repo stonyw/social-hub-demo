@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import AppShell from './components/AppShell';
 import TokenGate from './components/TokenGate';
-import PagePlaceholder from './components/PagePlaceholder';
+import AnalysisListPage from './pages/AnalysisListPage';
 import CollectionPage from './pages/CollectionPage';
 import SettingsPage from './pages/SettingsPage';
 import { useGetAccessStatusQuery } from './api/access';
@@ -25,10 +25,7 @@ function AuthenticatedApp() {
       <Route element={<AppShell />}>
         <Route index element={<Navigate to="/collection" replace />} />
         <Route path="/collection" element={<CollectionPage />} />
-        <Route
-          path="/analysis"
-          element={<PagePlaceholder title="视频拆解" description="作品库与拆解报告将在 P2/P3 落地。" />}
-        />
+        <Route path="/analysis" element={<AnalysisListPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/collection" replace />} />
       </Route>

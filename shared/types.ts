@@ -73,6 +73,28 @@ export interface ItemMetrics {
   play: number | null;
 }
 
+export interface ContentItem {
+  id: number;
+  platform: string;
+  platformId: string;
+  accountId: number | null;
+  accountName: string | null;
+  title: string;
+  text: string;
+  url: string;
+  coverUrl: string | null;
+  publishedAt: string | null;
+  isTop: boolean;
+  lifecycle: string;
+  cacheState: string;
+  analysisState: string;
+  mediaPath: string | null;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  metrics: ItemMetrics;
+  metricsSampledAt: string | null;
+}
+
 export interface CollectorItem {
   id: string;
   kind: 'content_item';
