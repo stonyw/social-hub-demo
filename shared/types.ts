@@ -26,6 +26,15 @@ export interface AccessStatus {
   tokenHint: string;
 }
 
+export interface EnvStatus {
+  node: { version: string; ok: boolean };
+  chrome: { path: string | null; source: string | null };
+  ffmpeg: { path: string | null; source: string | null };
+  python: { path: string | null; version: string | null };
+  cdpPort: number;
+  dataDir: string;
+}
+
 export type ServerEvent =
   | { type: 'hello'; ts: string }
   | { type: 'status'; ts: string; dataAsOf?: string }

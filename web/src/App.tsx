@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import AppShell from './components/AppShell';
 import TokenGate from './components/TokenGate';
 import PagePlaceholder from './components/PagePlaceholder';
+import CollectionPage from './pages/CollectionPage';
 import SettingsPage from './pages/SettingsPage';
 import { useGetAccessStatusQuery } from './api/access';
 import { getToken } from './api/base';
@@ -23,10 +24,7 @@ function AuthenticatedApp() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Navigate to="/collection" replace />} />
-        <Route
-          path="/collection"
-          element={<PagePlaceholder title="抓取管理" description="账号库、采集执行与环境健康将在 P1 起逐步落地。" />}
-        />
+        <Route path="/collection" element={<CollectionPage />} />
         <Route
           path="/analysis"
           element={<PagePlaceholder title="视频拆解" description="作品库与拆解报告将在 P2/P3 落地。" />}
