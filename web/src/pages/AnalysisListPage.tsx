@@ -59,6 +59,10 @@ function mediaFileUrl(itemId: number): string {
   return `/api/media/file?itemId=${itemId}&token=${encodeURIComponent(getToken() ?? '')}`;
 }
 
+function artifactUrl(itemId: number, kind: string): string {
+  return `/api/media/artifact?itemId=${itemId}&kind=${kind}&token=${encodeURIComponent(getToken() ?? '')}`;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
@@ -124,20 +128,33 @@ function ItemTable({ items }: { items: ContentItem[] }) {
                 <Chip size="small" color={cache.color} label={cache.label} />
               </TableCell>
               <TableCell>
-                {item.cacheState === 'cached' ? (
-                  <Link href={mediaFileUrl(item.id)} target="_blank" rel="noreferrer" underline="hover">
-                    播放
-                  </Link>
-                ) : (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    disabled={downloading || item.cacheState === 'downloading'}
-                    onClick={() => void downloadItem(item.id)}
-                  >
-                    下载
-                  </Button>
-                )}
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                  {item.cacheState === 'cached' && (
+                    <Link href={mediaFileUrl(item.id)} target="_blank" rel="noreferrer" underline="hover">
+                      播放
+                    </Link>
+                  )}
+                  {item.artifacts.includes('cover') && (
+                    <Link href={artifactUrl(item.id, 'cover')} target="_blank" rel="noreferrer" underline="hover">
+                      封面
+                    </Link>
+                  )}
+                  {item.artifacts.includes('first10s') && (
+                    <Link href={artifactUrl(item.id, 'first10s')} target="_blank" rel="noreferrer" underline="hover">
+                      前10秒
+                    </Link>
+                  )}
+                  {item.cacheState !== 'cached' && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={downloading || item.cacheState === 'downloading'}
+                      onClick={() => void downloadItem(item.id)}
+                    >
+                      下载
+                    </Button>
+                  )}
+                </Stack>
               </TableCell>
             </TableRow>
           );

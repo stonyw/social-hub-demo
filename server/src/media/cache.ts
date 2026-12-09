@@ -28,9 +28,17 @@ export function itemDir(platform: string, platformId: string): string {
 }
 
 export function resolveCachedPath(relativeOrAbsolute: string): string | null {
-  const resolved = path.resolve(relativeOrAbsolute);
-  const root = path.resolve(paths.mediaCache);
-  if (resolved !== root && !resolved.startsWith(root + path.sep)) return null;
+  return resolveInside(paths.mediaCache, relativeOrAbsolute);
+}
+
+export function resolveArtifactPath(relativeOrAbsolute: string): string | null {
+  return resolveInside(paths.artifacts, relativeOrAbsolute);
+}
+
+function resolveInside(root: string, target: string): string | null {
+  const resolved = path.resolve(target);
+  const base = path.resolve(root);
+  if (resolved !== base && !resolved.startsWith(base + path.sep)) return null;
   return fs.existsSync(resolved) ? resolved : null;
 }
 

@@ -1,6 +1,7 @@
 import { getItem, listItemsForDownload, setItemCache } from '../db/repo';
 import { eventBus } from '../events';
 import { logger } from '../logger';
+import { extractArtifacts } from './artifacts';
 import { downloadItemVideo } from './download';
 
 const queue: number[] = [];
@@ -41,6 +42,14 @@ async function drain(): Promise<void> {
       try {
         const result = await downloadItemVideo(itemId);
         publish(itemId, 'cached', `${(result.bytes / 1024 / 1024).toFixed(1)} MB`);
+        try {
+          await extractArtifacts(itemId);
+          publish(itemId, 'artifacts', '封面与前 10 秒片段已归档');
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          publish(itemId, 'artifacts_failed', message);
+          logger.warn('artifact extraction failed', { itemId, message });
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         setItemCache(itemId, 'failed', null);

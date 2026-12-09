@@ -327,6 +327,19 @@ export function listItems(filter: {
     (db.prepare(`SELECT COUNT(*) AS n FROM content_item i ${where}`).get(...params) as { n: number }).n,
   );
 
+  const ids = rows.map((row) => row.id);
+  const artifactKinds = new Map<number, string[]>();
+  if (ids.length > 0) {
+    const artifactRows = db
+      .prepare(`SELECT item_id, kind FROM artifact WHERE item_id IN (${ids.map(() => '?').join(',')})`)
+      .all(...ids) as unknown as { item_id: number; kind: string }[];
+    for (const artifact of artifactRows) {
+      const kinds = artifactKinds.get(artifact.item_id) ?? [];
+      kinds.push(artifact.kind);
+      artifactKinds.set(artifact.item_id, kinds);
+    }
+  }
+
   return {
     total,
     items: rows.map((row) => ({
@@ -344,11 +357,11 @@ export function listItems(filter: {
       lifecycle: row.lifecycle,
       cacheState: row.cache_state,
       analysisState: row.analysis_state,
-      mediaPath: row.media_path,
       firstSeenAt: row.first_seen_at,
       lastSeenAt: row.last_seen_at,
       baselineLikes: row.baseline_likes,
       relativeHeat: row.baseline_likes && row.like_count !== null ? row.like_count / row.baseline_likes : null,
+      artifacts: artifactKinds.get(row.id) ?? [],
       metrics: {
         like: row.like_count,
         comment: row.comment_count,
@@ -423,6 +436,35 @@ export function listItemsForDownload(): { id: number }[] {
       "SELECT id FROM content_item WHERE lifecycle = 'breakout' AND cache_state IN ('none', 'evicted') ORDER BY published_at DESC",
     )
     .all() as unknown as { id: number }[];
+}
+
+export interface ArtifactRow {
+  id: number;
+  item_id: number;
+  kind: string;
+  path: string;
+  bytes: number;
+  created_at: string;
+}
+
+export function upsertArtifact(itemId: number, kind: string, path: string, bytes: number): ArtifactRow {
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO artifact (item_id, kind, path, bytes, created_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(item_id, kind) DO UPDATE SET path = excluded.path, bytes = excluded.bytes, created_at = excluded.created_at`,
+  ).run(itemId, kind, path, bytes, nowIso());
+  return getArtifact(itemId, kind)!;
+}
+
+export function getArtifact(itemId: number, kind: string): ArtifactRow | null {
+  const row = getDb()
+    .prepare('SELECT * FROM artifact WHERE item_id = ? AND kind = ?')
+    .get(itemId, kind) as unknown as ArtifactRow | undefined;
+  return row ?? null;
+}
+
+export function listArtifacts(itemId: number): ArtifactRow[] {
+  return getDb().prepare('SELECT * FROM artifact WHERE item_id = ? ORDER BY id').all(itemId) as unknown as ArtifactRow[];
 }
 
 export function getSetting(key: string): string | null {

@@ -88,11 +88,11 @@ export interface ContentItem {
   lifecycle: string;
   cacheState: string;
   analysisState: string;
-  mediaPath: string | null;
   firstSeenAt: string;
   lastSeenAt: string;
   baselineLikes: number | null;
   relativeHeat: number | null;
+  artifacts: string[];
   metrics: ItemMetrics;
   metricsSampledAt: string | null;
 }
