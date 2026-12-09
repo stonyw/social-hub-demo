@@ -155,4 +155,5 @@ L1：场景切点、烧录字幕 OCR、能量 / 情绪曲线（Python）；不�
 每完成一个切片追加一条记录，提交信息使用 `Px-nn` 编号。
 
 <!-- progress-log -->
+- **P0-02**（已完成）响应式 App Shell 与实时通道：桌面左导航（220px / 可折叠 56px）+ 内容区、手机底部标签导航与连接状态条；`connection` slice 记录连接状态、事件时间、「数据截至」与宿主机引导状态；服务端 `/ws` 事件总线（hello / status 心跳 / 采集与分析事件）驱动 RTK Query 缓存失效；SPA 路由回退。验证：typecheck、build、`/analysis` 路由回退 200、WebSocket 握手收到 hello。
 - **P0-01**（已完成）monorepo 骨架：`server`（Fastify + ws + 静态托管）、`web`（Vite + React 19 + MUI + RTK）、`shared`（前后端共享类型）；统一 `paths`/`config`/JSON 行日志；`/api/health` 与 SPA 同源托管。验证：macOS 上 `npm install && npm run typecheck && npm run build && npm start` 通过，`/api/health` 与 `/` 均返回正常。备注：npm 12 默认拦截依赖安装脚本，`ffmpeg-static` 需执行 `npm install-scripts approve ffmpeg-static && npm rebuild ffmpeg-static` 后才有二进制（启动脚本会覆盖）；Windows 11 待实机验证。

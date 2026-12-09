@@ -5,12 +5,14 @@ import fastifyWebsocket from '@fastify/websocket';
 import { config } from '../config';
 import { logger } from '../logger';
 import { registerHealth } from './routes/health';
+import { registerWs } from './routes/ws';
 
 export async function createApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024 });
   await app.register(fastifyWebsocket);
 
   registerHealth(app);
+  registerWs(app);
 
   if (fs.existsSync(config.webDist)) {
     await app.register(fastifyStatic, { root: config.webDist, prefix: '/', wildcard: false });
