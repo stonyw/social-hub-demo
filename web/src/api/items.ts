@@ -14,6 +14,7 @@ export interface ItemsQuery {
   accountId?: number;
   lifecycle?: string;
   monitor?: 'monitoring' | 'removed';
+  hot?: boolean;
   analyzed?: boolean;
   limit?: number;
   offset?: number;

@@ -437,6 +437,7 @@ export default function AnalysisReportPage() {
         </Button>
         <Typography variant="h5">拆解报告</Typography>
         {item?.lifecycle === 'breakout' && <Chip size="small" color="error" label="爆款" />}
+        {item?.isHot && <Chip size="small" color="warning" label="热门" />}
         {report && <Chip size="small" label={`v${report.version} · ${report.layers}`} />}
         {report?.status === 'partial' && <Chip size="small" color="warning" label="部分降级" />}
       </Stack>

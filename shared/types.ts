@@ -104,6 +104,7 @@ export interface ContentItem {
   publishedAt: string | null;
   isTop: boolean;
   lifecycle: string;
+  isHot: boolean;
   monitorState: 'monitoring' | 'removed';
   monitorSince: string | null;
   monitorRemovedAt: string | null;

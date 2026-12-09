@@ -10,7 +10,7 @@ import { logger } from '../logger';
 import { analyzeItem } from './pipeline';
 
 const LLM_CONCURRENCY = 2;
-const PRIORITY: Record<string, number> = { breakout: 2, manual: 1 };
+const PRIORITY: Record<string, number> = { breakout: 2, hot: 2, manual: 1 };
 
 interface Job {
   runId: number;
@@ -36,7 +36,7 @@ function publish(runId: number, itemId: number, status: string, layer?: string, 
   });
 }
 
-export function enqueueAnalysis(itemId: number, source: 'manual' | 'breakout' = 'manual'): number | null {
+export function enqueueAnalysis(itemId: number, source: 'manual' | 'breakout' | 'hot' = 'manual'): number | null {
   const item = getItem(itemId);
   if (!item) return null;
   if (queue.some((job) => job.itemId === itemId) || running.has(itemId)) return null;

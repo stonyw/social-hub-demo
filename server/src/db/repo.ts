@@ -14,6 +14,7 @@ import type {
   Transcript,
 } from '@shared/types';
 import { getDb, nowIso } from './index';
+import { HOT_LIKES, isHot } from '../monitoring/rules';
 
 interface AccountRow {
   id: number;
@@ -384,6 +385,7 @@ export function listItems(filter: {
   accountId?: number;
   lifecycle?: string;
   monitor?: 'monitoring' | 'removed';
+  hot?: boolean;
   analyzed?: boolean;
   monitorWindowDays: number;
   limit: number;
@@ -407,6 +409,12 @@ export function listItems(filter: {
   if (filter.monitor) {
     conditions.push('i.monitor_state = ?');
     params.push(filter.monitor);
+  }
+  if (filter.hot) {
+    conditions.push(
+      '(SELECT like_count FROM item_detail_snapshot WHERE item_id = i.id ORDER BY fetched_at DESC, id DESC LIMIT 1) >= ?',
+    );
+    params.push(HOT_LIKES);
   }
   if (filter.analyzed) {
     conditions.push("i.analysis_state IN ('done', 'partial')");
@@ -459,6 +467,7 @@ export function listItems(filter: {
       publishedAt: row.published_at,
       isTop: row.is_top === 1,
       lifecycle: row.lifecycle,
+      isHot: isHot(row.like_count),
       monitorState: row.monitor_state,
       monitorSince: row.monitor_since,
       monitorRemovedAt: row.monitor_removed_at,

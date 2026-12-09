@@ -109,6 +109,7 @@ function ItemTable({ items }: { items: ContentItem[] }) {
                 <Stack direction="row" spacing={1} alignItems="center">
                   {item.isTop && <Chip size="small" label="置顶" />}
                   {item.lifecycle === 'breakout' && <Chip size="small" color="error" label="爆款" />}
+                  {item.isHot && <Chip size="small" color="warning" label="热门" />}
                   <Link href={item.url} target="_blank" rel="noreferrer" underline="hover">
                     {item.title || item.platformId}
                   </Link>
@@ -193,6 +194,7 @@ function ItemCards({ items }: { items: ContentItem[] }) {
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
               {item.isTop && <Chip size="small" label="置顶" />}
               {item.lifecycle === 'breakout' && <Chip size="small" color="error" label="爆款" />}
+              {item.isHot && <Chip size="small" color="warning" label="热门" />}
               <Chip size="small" color={analysis.color} label={analysis.label} />
               <Chip size="small" color={cache.color} label={cache.label} />
             </Stack>

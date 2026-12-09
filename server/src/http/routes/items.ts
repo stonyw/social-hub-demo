@@ -8,6 +8,7 @@ export function registerItems(app: FastifyInstance): void {
       accountId?: string;
       lifecycle?: string;
       monitor?: string;
+      hot?: string;
       analyzed?: string;
       limit?: string;
       offset?: string;
@@ -19,6 +20,7 @@ export function registerItems(app: FastifyInstance): void {
       accountId: Number.isFinite(accountId) ? accountId : undefined,
       lifecycle: query.lifecycle || undefined,
       monitor: query.monitor === 'monitoring' || query.monitor === 'removed' ? query.monitor : undefined,
+      hot: query.hot === '1' || query.hot === 'true' ? true : undefined,
       analyzed: query.analyzed === '1' || query.analyzed === 'true' ? true : undefined,
       monitorWindowDays: monitoringPolicy().windowDays,
       limit,
