@@ -10,6 +10,8 @@ export function registerItems(app: FastifyInstance): void {
       monitor?: string;
       hot?: string;
       analyzed?: string;
+      q?: string;
+      sort?: string;
       limit?: string;
       offset?: string;
     };
@@ -22,6 +24,8 @@ export function registerItems(app: FastifyInstance): void {
       monitor: query.monitor === 'monitoring' || query.monitor === 'removed' ? query.monitor : undefined,
       hot: query.hot === '1' || query.hot === 'true' ? true : undefined,
       analyzed: query.analyzed === '1' || query.analyzed === 'true' ? true : undefined,
+      q: query.q?.trim() || undefined,
+      sort: query.sort === 'heat' ? 'heat' : 'published',
       monitorWindowDays: monitoringPolicy().windowDays,
       limit,
       offset,

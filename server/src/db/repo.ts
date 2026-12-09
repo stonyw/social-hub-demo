@@ -387,6 +387,8 @@ export function listItems(filter: {
   monitor?: 'monitoring' | 'removed';
   hot?: boolean;
   analyzed?: boolean;
+  q?: string;
+  sort?: 'heat' | 'published';
   monitorWindowDays: number;
   limit: number;
   offset: number;
@@ -419,7 +421,20 @@ export function listItems(filter: {
   if (filter.analyzed) {
     conditions.push("i.analysis_state IN ('done', 'partial')");
   }
+  if (filter.q) {
+    const pattern = `%${filter.q}%`;
+    conditions.push(
+      '(i.title LIKE ? OR EXISTS (SELECT 1 FROM account a WHERE a.id = i.account_id AND a.name LIKE ?))',
+    );
+    params.push(pattern, pattern);
+  }
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const orderBy =
+    filter.sort === 'heat'
+      ? `ORDER BY CASE WHEN a.baseline_likes > 0 AND m.like_count IS NOT NULL
+                        THEN m.like_count * 1.0 / a.baseline_likes END DESC,
+                COALESCE(i.published_at, i.first_seen_at) DESC, i.id DESC`
+      : 'ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id DESC';
 
   const rows = db
     .prepare(
@@ -430,7 +445,7 @@ export function listItems(filter: {
        LEFT JOIN item_detail_snapshot m
          ON m.id = (SELECT id FROM item_detail_snapshot WHERE item_id = i.id ORDER BY fetched_at DESC, id DESC LIMIT 1)
        ${where}
-       ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id DESC
+       ${orderBy}
        LIMIT ? OFFSET ?`,
     )
     .all(...params, filter.limit, filter.offset) as unknown as ItemWithMetrics[];

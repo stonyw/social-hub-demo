@@ -16,6 +16,8 @@ export interface ItemsQuery {
   monitor?: 'monitoring' | 'removed';
   hot?: boolean;
   analyzed?: boolean;
+  q?: string;
+  sort?: 'heat' | 'published';
   limit?: number;
   offset?: number;
 }

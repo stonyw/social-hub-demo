@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
@@ -80,6 +80,17 @@ function formatCount(value: number | null): string {
   return String(value);
 }
 
+function MonitorChip({ item }: { item: ContentItem }) {
+  if (item.monitorState === 'removed') return <Chip size="small" label="已移除" />;
+  return (
+    <Chip
+      size="small"
+      color="info"
+      label={item.monitorDaysLeft === null ? '监控中' : `监控中 · 剩余 ${item.monitorDaysLeft} 天`}
+    />
+  );
+}
+
 function ItemTable({ items }: { items: ContentItem[] }) {
   const [downloadItem, { isLoading: downloading }] = useDownloadItemMutation();
   const [analyzeItem, { isLoading: analyzing }] = useAnalyzeItemMutation();
@@ -94,6 +105,7 @@ function ItemTable({ items }: { items: ContentItem[] }) {
           <TableCell>赞/评/藏/转</TableCell>
           <TableCell>相对热度</TableCell>
           <TableCell>详情抓取</TableCell>
+          <TableCell>监控</TableCell>
           <TableCell>分析状态</TableCell>
           <TableCell>缓存</TableCell>
           <TableCell>操作</TableCell>
@@ -126,6 +138,9 @@ function ItemTable({ items }: { items: ContentItem[] }) {
               </TableCell>
               <TableCell>
                 {item.detailFetchedAt ? new Date(item.detailFetchedAt).toLocaleString('zh-CN') : '—'}
+              </TableCell>
+              <TableCell>
+                <MonitorChip item={item} />
               </TableCell>
               <TableCell>
                 <Chip size="small" color={analysis.color} label={analysis.label} />
@@ -195,6 +210,7 @@ function ItemCards({ items }: { items: ContentItem[] }) {
               {item.isTop && <Chip size="small" label="置顶" />}
               {item.lifecycle === 'breakout' && <Chip size="small" color="error" label="爆款" />}
               {item.isHot && <Chip size="small" color="warning" label="热门" />}
+              <MonitorChip item={item} />
               <Chip size="small" color={analysis.color} label={analysis.label} />
               <Chip size="small" color={cache.color} label={cache.label} />
             </Stack>
@@ -376,14 +392,26 @@ export default function AnalysisListPage() {
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [accountId, setAccountId] = useState<number | undefined>(undefined);
   const [view, setView] = useState<'' | 'breakout' | 'analyzed'>('');
+  const [monitor, setMonitor] = useState<'' | 'monitoring' | 'removed'>('');
+  const [sort, setSort] = useState<'published' | 'heat'>('published');
+  const [searchInput, setSearchInput] = useState('');
+  const [q, setQ] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const { data: accounts } = useGetAccountsQuery();
   const { data, isLoading } = useGetItemsQuery({
     accountId,
     lifecycle: view === 'breakout' ? 'breakout' : undefined,
     analyzed: view === 'analyzed' ? true : undefined,
+    monitor: monitor === '' ? undefined : monitor,
+    q: q || undefined,
+    sort,
     limit: 100,
   });
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(searchInput.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   return (
     <Box>
@@ -400,8 +428,8 @@ export default function AnalysisListPage() {
             variant="scrollable"
             scrollButtons="auto"
           >
-            <Tab value="" label="全部作品" />
             <Tab value="breakout" label="爆款作品" />
+            <Tab value="" label="全部作品" />
             <Tab value="analyzed" label="已分析" />
           </Tabs>
           <FormControl size="small" sx={{ minWidth: 200 }}>
@@ -423,6 +451,39 @@ export default function AnalysisListPage() {
               ))}
             </Select>
           </FormControl>
+          <FormControl size="small" sx={{ minWidth: 140 }}>
+            <InputLabel id="monitor-filter-label">监控状态</InputLabel>
+            <Select
+              labelId="monitor-filter-label"
+              label="监控状态"
+              value={monitor}
+              onChange={(event) => setMonitor(event.target.value as '' | 'monitoring' | 'removed')}
+            >
+              <MenuItem value="">全部</MenuItem>
+              <MenuItem value="monitoring">监控中</MenuItem>
+              <MenuItem value="removed">已移除</MenuItem>
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 140 }}>
+            <InputLabel id="sort-label">排序</InputLabel>
+            <Select
+              labelId="sort-label"
+              label="排序"
+              value={sort}
+              onChange={(event) => setSort(event.target.value as 'published' | 'heat')}
+            >
+              <MenuItem value="published">发布时间</MenuItem>
+              <MenuItem value="heat">相对热度</MenuItem>
+            </Select>
+          </FormControl>
+          <TextField
+            size="small"
+            type="search"
+            label="搜索标题 / 账号"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            sx={{ minWidth: 180 }}
+          />
           <Typography variant="body2" color="text.secondary">
             共 {data?.total ?? 0} 条
           </Typography>
@@ -443,7 +504,7 @@ export default function AnalysisListPage() {
         )}
 
         <Alert severity="info" sx={{ mt: 2 }}>
-          指标缺失显示「—」（≠0）。爆款判定为发布 ≤72h 且相对热度 ≥3×；爆款缓存完成后自动进入拆解，也可手动点「分析」。
+          指标缺失显示「—」（≠0）。监控中视频每日更新详情（默认 7 天窗口，点赞重点记录；&gt;1000 赞 2 次/日、≥1 万赞 4 次/日，可在设置调整）；移除后停止更新，快照 / 缓存 / 报告保留。热门（≥1 万赞）与爆款（发布 ≤72h 且相对热度 ≥3×）标记并存，均自动进入拆解，也可手动点「分析」。
         </Alert>
         </Paper>
       </Stack>

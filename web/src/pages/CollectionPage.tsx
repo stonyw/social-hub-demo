@@ -385,6 +385,9 @@ export default function CollectionPage() {
           ) : (
             <AccountTable accounts={accounts} />
           )}
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+            新增博主首抓最新 20 条 + 置顶视频，全量下载入视频数据监控库；之后每日监测新增视频并下载入库；手动添加的单视频地址同样入库。入库视频每日更新详情，默认 7 天窗口后移出监控（数据保留）。
+          </Typography>
         </Paper>
         <RunsCard />
         <ChromeCard />
