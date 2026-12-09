@@ -29,6 +29,7 @@ import {
   useSetLanMutation,
 } from '../api/access';
 import PagePlaceholder from '../components/PagePlaceholder';
+import AsrPanel from './settings/AsrPanel';
 import LlmPanel from './settings/LlmPanel';
 
 function AccessPanel() {
@@ -151,11 +152,13 @@ export default function SettingsPage() {
       <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable" scrollButtons="auto" sx={{ mb: 2 }}>
         <Tab label="访问与配对" />
         <Tab label="模型配置" />
+        <Tab label="语音识别" />
         <Tab label="通用" />
       </Tabs>
       {tab === 0 && <AccessPanel />}
       {tab === 1 && <LlmPanel />}
-      {tab === 2 && <PagePlaceholder title="通用" description="缓存配额与采集频率上限将在 P2/P4 落地。" />}
+      {tab === 2 && <AsrPanel />}
+      {tab === 3 && <PagePlaceholder title="通用" description="缓存配额与采集频率上限将在 P2/P4 落地。" />}
     </Box>
   );
 }

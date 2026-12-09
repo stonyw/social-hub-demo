@@ -7,6 +7,7 @@ import { verifyToken } from '../access/store';
 import { logger } from '../logger';
 import { registerAccess } from './routes/access';
 import { registerAccounts } from './routes/accounts';
+import { registerAsr } from './routes/asr';
 import { registerChrome } from './routes/chrome';
 import { registerCollect } from './routes/collect';
 import { registerEnv } from './routes/env';
@@ -40,6 +41,7 @@ export async function createApp(): Promise<FastifyInstance> {
   registerItems(app);
   registerMedia(app);
   registerLlm(app);
+  registerAsr(app);
   registerWs(app, (request) => verifyToken(extractToken(request)));
 
   if (fs.existsSync(config.webDist)) {

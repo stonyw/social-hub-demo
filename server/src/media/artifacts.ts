@@ -34,6 +34,35 @@ export async function probeDuration(file: string): Promise<number | null> {
   return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
 }
 
+export async function extractAudio(itemId: number): Promise<string> {
+  const item = getItem(itemId);
+  if (!item?.media_path || !fs.existsSync(item.media_path)) throw new Error('media_not_cached');
+
+  const ffmpeg = resolveFfmpeg();
+  if (!ffmpeg.path) throw new Error('ffmpeg_not_found');
+
+  const dir = path.join(paths.artifacts, item.platform, item.platform_id);
+  fs.mkdirSync(dir, { recursive: true });
+  const audioPath = path.join(dir, 'audio.wav');
+
+  const result = await runFfmpeg(ffmpeg.path, [
+    '-y',
+    '-hide_banner',
+    '-i',
+    item.media_path,
+    '-vn',
+    '-ac',
+    '1',
+    '-ar',
+    '16000',
+    '-c:a',
+    'pcm_s16le',
+    audioPath,
+  ]);
+  if (result.code !== 0) throw new Error(`audio_failed: ${result.stderr.slice(-200)}`);
+  return audioPath;
+}
+
 export async function extractArtifacts(itemId: number): Promise<ArtifactRow[]> {
   const item = getItem(itemId);
   if (!item?.media_path || !fs.existsSync(item.media_path)) throw new Error('media_not_cached');
