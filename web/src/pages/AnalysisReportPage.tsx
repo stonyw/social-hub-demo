@@ -60,6 +60,10 @@ function mediaFileUrl(itemId: number): string {
   return `/api/media/file?itemId=${itemId}&token=${encodeURIComponent(getToken() ?? '')}`;
 }
 
+function previewUrl(itemId: number): string {
+  return `/api/media/preview?itemId=${itemId}&token=${encodeURIComponent(getToken() ?? '')}`;
+}
+
 function artifactUrl(itemId: number, kind: string): string {
   return `/api/media/artifact?itemId=${itemId}&kind=${kind}&token=${encodeURIComponent(getToken() ?? '')}`;
 }
@@ -466,8 +470,13 @@ export default function AnalysisReportPage() {
           <Paper sx={{ p: 2 }}>
             <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
               {item?.cacheState === 'cached' && (
+                <Link href={previewUrl(id)} target="_blank" rel="noreferrer" underline="hover">
+                  播放（手机可播）
+                </Link>
+              )}
+              {item?.cacheState === 'cached' && (
                 <Link href={mediaFileUrl(id)} target="_blank" rel="noreferrer" underline="hover">
-                  播放原片
+                  原片文件
                 </Link>
               )}
               {item?.artifacts.includes('cover') && (

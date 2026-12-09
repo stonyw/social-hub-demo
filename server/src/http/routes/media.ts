@@ -1,9 +1,10 @@
-import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getArtifact, getItem, listArtifacts } from '../../db/repo';
 import { cacheUsage, clearCache, resolveArtifactPath, resolveCachedPath, setQuotaGb } from '../../media/cache';
+import { ensurePreview } from '../../media/preview';
 import { enqueueDownload, mediaQueueState } from '../../media/queue';
+import { mediaContentType, sendMediaFile } from '../sendMedia';
 
 const quotaBody = z.object({ gb: z.number().min(1).max(2000) });
 
@@ -44,11 +45,7 @@ export function registerMedia(app: FastifyInstance): void {
 
     const resolved = resolveArtifactPath(artifact.path);
     if (!resolved) return reply.code(404).send({ error: 'not_found' });
-
-    const stat = fs.statSync(resolved);
-    reply.header('Content-Type', resolved.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg');
-    reply.header('Content-Length', stat.size);
-    return reply.send(fs.createReadStream(resolved));
+    return sendMediaFile(request, reply, resolved, mediaContentType(resolved));
   });
 
   app.get('/api/media/file', async (request, reply) => {
@@ -58,10 +55,22 @@ export function registerMedia(app: FastifyInstance): void {
 
     const resolved = resolveCachedPath(item.media_path);
     if (!resolved) return reply.code(404).send({ error: 'not_cached' });
+    return sendMediaFile(request, reply, resolved, mediaContentType(resolved));
+  });
 
-    const stat = fs.statSync(resolved);
-    reply.header('Content-Type', resolved.endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream');
-    reply.header('Content-Length', stat.size);
-    return reply.send(fs.createReadStream(resolved));
+  app.get('/api/media/preview', async (request, reply) => {
+    const { itemId } = request.query as { itemId?: string };
+    const id = Number(itemId);
+    if (!itemId || !getItem(id)) return reply.code(404).send({ error: 'not_found' });
+
+    try {
+      const preview = await ensurePreview(id);
+      const resolved = preview.transcoded ? resolveArtifactPath(preview.path) : resolveCachedPath(preview.path);
+      if (!resolved) return reply.code(404).send({ error: 'not_cached' });
+      return sendMediaFile(request, reply, resolved, 'video/mp4');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return reply.code(message === 'media_not_cached' ? 404 : 500).send({ error: message });
+    }
   });
 }

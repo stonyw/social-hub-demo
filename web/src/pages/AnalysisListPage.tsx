@@ -59,8 +59,8 @@ const CACHE_LABEL: Record<string, { label: string; color: 'default' | 'info' | '
   failed: { label: '下载失败', color: 'error' },
 };
 
-function mediaFileUrl(itemId: number): string {
-  return `/api/media/file?itemId=${itemId}&token=${encodeURIComponent(getToken() ?? '')}`;
+function previewUrl(itemId: number): string {
+  return `/api/media/preview?itemId=${itemId}&token=${encodeURIComponent(getToken() ?? '')}`;
 }
 
 function artifactUrl(itemId: number, kind: string): string {
@@ -135,7 +135,7 @@ function ItemTable({ items }: { items: ContentItem[] }) {
               <TableCell>
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                   {item.cacheState === 'cached' && (
-                    <Link href={mediaFileUrl(item.id)} target="_blank" rel="noreferrer" underline="hover">
+                    <Link href={previewUrl(item.id)} target="_blank" rel="noreferrer" underline="hover">
                       播放
                     </Link>
                   )}
@@ -211,7 +211,7 @@ function ItemCards({ items }: { items: ContentItem[] }) {
             </Typography>
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
               {item.cacheState === 'cached' && (
-                <Link href={mediaFileUrl(item.id)} target="_blank" rel="noreferrer" underline="hover">
+                <Link href={previewUrl(item.id)} target="_blank" rel="noreferrer" underline="hover">
                   播放
                 </Link>
               )}

@@ -13,7 +13,7 @@ interface FfmpegResult {
   stderr: string;
 }
 
-function runFfmpeg(binary: string, args: string[]): Promise<FfmpegResult> {
+export function runFfmpeg(binary: string, args: string[]): Promise<FfmpegResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(binary, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
