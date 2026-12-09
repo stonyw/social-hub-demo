@@ -111,6 +111,8 @@ CREATE TABLE IF NOT EXISTS analysis_report (
   transcript_json TEXT,
   segments_json TEXT,
   report_json TEXT,
+  features_json TEXT,
+  degraded_json TEXT,
   created_at TEXT NOT NULL,
   UNIQUE(item_id, version)
 );
@@ -126,4 +128,12 @@ CREATE INDEX IF NOT EXISTS idx_analysis_report_item ON analysis_report(item_id, 
 
 export function applySchema(db: DatabaseSync): void {
   db.exec(SCHEMA);
+  ensureColumn(db, 'analysis_report', 'features_json', 'TEXT');
+  ensureColumn(db, 'analysis_report', 'degraded_json', 'TEXT');
+}
+
+function ensureColumn(db: DatabaseSync, table: string, column: string, definition: string): void {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[];
+  if (columns.some((entry) => entry.name === column)) return;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }

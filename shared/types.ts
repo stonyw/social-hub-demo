@@ -150,6 +150,20 @@ export interface AnalysisReportContent {
   risks: string[];
 }
 
+export interface FeatureDegradation {
+  layer: string;
+  reason: string;
+}
+
+export interface LocalFeatures {
+  sceneCuts: { t: number; score: number }[];
+  ocr: { t: number; text: string }[];
+  energy: { t: number; rms: number }[];
+  emotion: { t: number; label: string }[];
+  cutsPerMinute: number;
+  medianShotSeconds: number | null;
+}
+
 export interface AnalysisReportMeta {
   id: number;
   itemId: number;
@@ -163,6 +177,8 @@ export interface AnalysisReport extends AnalysisReportMeta {
   transcript: Transcript | null;
   segments: AnalysisSegment[];
   report: AnalysisReportContent;
+  features: LocalFeatures | null;
+  degraded: FeatureDegradation[];
 }
 
 export interface AnalysisRun {

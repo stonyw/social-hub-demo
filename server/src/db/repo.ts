@@ -5,6 +5,8 @@ import type {
   AnalysisReportMeta,
   AnalysisRun,
   AnalysisSegment,
+  FeatureDegradation,
+  LocalFeatures,
   CollectRun,
   ContentItem,
   ItemMetrics,
@@ -643,6 +645,8 @@ export interface AnalysisReportRow {
   transcript_json: string | null;
   segments_json: string | null;
   report_json: string | null;
+  features_json: string | null;
+  degraded_json: string | null;
   created_at: string;
 }
 
@@ -654,12 +658,14 @@ export function insertAnalysisReport(input: {
   transcript: Transcript | null;
   segments: AnalysisSegment[];
   report: AnalysisReportContent;
+  features: LocalFeatures | null;
+  degraded: FeatureDegradation[];
 }): AnalysisReport {
   const db = getDb();
   const result = db
     .prepare(
-      `INSERT INTO analysis_report (item_id, version, layers, status, transcript_json, segments_json, report_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO analysis_report (item_id, version, layers, status, transcript_json, segments_json, report_json, features_json, degraded_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       input.itemId,
@@ -669,6 +675,8 @@ export function insertAnalysisReport(input: {
       input.transcript ? JSON.stringify(input.transcript) : null,
       JSON.stringify(input.segments),
       JSON.stringify(input.report),
+      input.features ? JSON.stringify(input.features) : null,
+      JSON.stringify(input.degraded),
       nowIso(),
     );
   return getAnalysisReport(Number(result.lastInsertRowid))!;
@@ -685,6 +693,8 @@ function mapAnalysisReport(row: AnalysisReportRow): AnalysisReport {
     transcript: row.transcript_json ? (JSON.parse(row.transcript_json) as Transcript) : null,
     segments: row.segments_json ? (JSON.parse(row.segments_json) as AnalysisSegment[]) : [],
     report: row.report_json ? (JSON.parse(row.report_json) as AnalysisReportContent) : emptyReportContent(),
+    features: row.features_json ? (JSON.parse(row.features_json) as LocalFeatures) : null,
+    degraded: row.degraded_json ? (JSON.parse(row.degraded_json) as FeatureDegradation[]) : [],
   };
 }
 

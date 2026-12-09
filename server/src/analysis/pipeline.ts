@@ -10,6 +10,7 @@ import { transcribe } from '../asr';
 import { getItem, insertAnalysisReport, latestItemMetrics, nextReportVersion } from '../db/repo';
 import { chat, extractJson } from '../llm/client';
 import { extractAudio } from '../media/artifacts';
+import { runLocalFeatures } from './features';
 import { normalizeReport, normalizeSegments } from './normalize';
 
 const SEGMENT_LABELS = ['Hook', '痛点', '论证', '演示', '反转', 'CTA'] as const;
@@ -117,10 +118,12 @@ export async function analyzeItem(itemId: number, onProgress?: ProgressReporter)
   if (!item.media_path) throw new Error('media_not_cached');
 
   onProgress?.('asr', '提取音频');
-  const transcript = await withAsrLock(async () => {
+  const { transcript, local } = await withAsrLock(async () => {
     const audio = await extractAudio(itemId);
     onProgress?.('asr', '语音识别');
-    return transcribe(audio);
+    const result = await transcribe(audio);
+    onProgress?.('features', '本地特征');
+    return { transcript: result, local: await runLocalFeatures(itemId) };
   });
   if (transcript.segments.length === 0) throw new Error('asr_empty');
 
@@ -143,10 +146,12 @@ export async function analyzeItem(itemId: number, onProgress?: ProgressReporter)
   return insertAnalysisReport({
     itemId,
     version: nextReportVersion(itemId),
-    layers: 'L0',
-    status: 'complete',
+    layers: local.features ? 'L0+L1' : 'L0',
+    status: local.degraded.length > 0 ? 'partial' : 'complete',
     transcript,
     segments,
     report: content,
+    features: local.features,
+    degraded: local.degraded,
   });
 }

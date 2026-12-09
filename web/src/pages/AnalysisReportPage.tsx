@@ -203,7 +203,90 @@ function ReportTab({ report }: { report: AnalysisReport }) {
         </Alert>
       )}
       <Alert severity="info">
-        L0 报告仅基于 ASR 转写与客观数据；画面类结论（L2/L3）尚未接入，不会出现在本报告中。
+        L0 结论仅基于 ASR 转写与客观数据；场景切点、OCR 花字与能量曲线在「时间轴信号」页签，属于 L1 本地特征。
+      </Alert>
+    </Stack>
+  );
+}
+
+function EnergyStrip({ energy }: { energy: { t: number; rms: number }[] }) {
+  const peak = Math.max(...energy.map((point) => point.rms), 1e-6);
+  return (
+    <Stack direction="row" alignItems="flex-end" sx={{ height: 48, gap: '1px', mb: 2 }}>
+      {energy.map((point) => (
+        <Box
+          key={point.t}
+          title={`${timecode(point.t)} · ${point.rms.toFixed(3)}`}
+          sx={{ flexGrow: 1, height: `${Math.max((point.rms / peak) * 100, 4)}%`, bgcolor: 'primary.main', opacity: 0.7 }}
+        />
+      ))}
+    </Stack>
+  );
+}
+
+function SignalsTab({ report }: { report: AnalysisReport }) {
+  const features = report.features;
+  if (!features) {
+    return (
+      <Alert severity="warning">
+        L1 本地特征未生成：{report.degraded.map((entry) => entry.reason).join('；') || '未知原因'}。当前仅提供转写。
+      </Alert>
+    );
+  }
+
+  const transcript = report.transcript?.segments ?? [];
+  const rows = transcript.map((segment) => ({
+    segment,
+    cuts: features.sceneCuts.filter((cut) => cut.t >= segment.start && cut.t < segment.end).length,
+    ocr: features.ocr.filter((entry) => entry.t >= segment.start && entry.t < segment.end).map((entry) => entry.text),
+    emotion: features.emotion.find((point) => point.t >= segment.start)?.label ?? '—',
+  }));
+
+  return (
+    <Stack spacing={2}>
+      <Paper sx={{ p: 2 }}>
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+          <Chip size="small" label={`切镜 ${features.cutsPerMinute} 次/分钟`} />
+          <Chip
+            size="small"
+            label={`中位镜头 ${features.medianShotSeconds === null ? '—' : `${features.medianShotSeconds}s`}`}
+          />
+          <Chip size="small" label={`OCR 花字 ${features.ocr.length} 条`} />
+        </Stack>
+        <Typography variant="subtitle2" gutterBottom>
+          声学能量（逐秒）
+        </Typography>
+        <EnergyStrip energy={features.energy} />
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>时间</TableCell>
+              <TableCell>转写（ASR）</TableCell>
+              <TableCell>场景切点</TableCell>
+              <TableCell>OCR 花字</TableCell>
+              <TableCell>能量</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={`${row.segment.start}-${row.segment.end}`}>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>{timecode(row.segment.start)}</TableCell>
+                <TableCell>{row.segment.text}</TableCell>
+                <TableCell>{row.cuts > 0 ? `切 ×${row.cuts}` : '—'}</TableCell>
+                <TableCell>{row.ocr.length > 0 ? row.ocr.join(' / ') : '—'}</TableCell>
+                <TableCell>{row.emotion}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Paper>
+      {report.degraded.length > 0 && (
+        <Alert severity="warning">
+          部分降级：{report.degraded.map((entry) => `${entry.layer} — ${entry.reason}`).join('；')}
+        </Alert>
+      )}
+      <Alert severity="info">
+        能量标签为声学能量的分位代理（平稳 / 上升 / 峰值），不是情绪识别；OCR 依赖 rapidocr-onnxruntime，缺失时该列降级。
       </Alert>
     </Stack>
   );
@@ -296,6 +379,7 @@ export default function AnalysisReportPage() {
         <Typography variant="h5">拆解报告</Typography>
         {item?.lifecycle === 'breakout' && <Chip size="small" color="error" label="爆款" />}
         {report && <Chip size="small" label={`v${report.version} · ${report.layers}`} />}
+        {report?.status === 'partial' && <Chip size="small" color="warning" label="部分降级" />}
       </Stack>
 
       <Stack spacing={2}>
@@ -357,18 +441,20 @@ export default function AnalysisReportPage() {
 
         <Tabs value={tab} onChange={(_event, next: number) => setTab(next)}>
           <Tab label="拆解报告" />
+          <Tab label="时间轴信号" />
           <Tab label="转写" />
           <Tab label="原始物料" />
         </Tabs>
 
         {tab === 0 && (report ? <ReportTab report={report} /> : <Alert severity="info">还没有报告，点击「开始分析」。</Alert>)}
-        {tab === 1 &&
+        {tab === 1 && (report ? <SignalsTab report={report} /> : <Alert severity="info">还没有报告。</Alert>)}
+        {tab === 2 &&
           (report?.transcript ? (
             <TranscriptTab segments={report.transcript.segments} provider={report.transcript.provider} />
           ) : (
             <Alert severity="info">还没有转写结果。</Alert>
           ))}
-        {tab === 2 && (
+        {tab === 3 && (
           <Paper sx={{ p: 2 }}>
             <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
               {item?.cacheState === 'cached' && (
