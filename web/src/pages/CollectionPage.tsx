@@ -25,7 +25,40 @@ import {
 import { useTheme } from '@mui/material/styles';
 import type { Account } from '@shared/types';
 import { useAddAccountMutation, useDeleteAccountMutation, useGetAccountsQuery, useUpdateAccountMutation } from '../api/accounts';
+import { useGetChromeStatusQuery, useLazyGetChromeStatusQuery, useOpenLoginMutation } from '../api/chrome';
 import { useGetEnvQuery } from '../api/env';
+
+function ChromeCard() {
+  const { data: status } = useGetChromeStatusQuery(false);
+  const [probe, { data: probeResult, isFetching: probing }] = useLazyGetChromeStatusQuery();
+  const [openLogin, { isLoading: opening }] = useOpenLoginMutation();
+
+  const login = probeResult?.login ?? status?.login ?? null;
+  const loginLabel = !login ? '未检测' : login.blocked ? '风控/验证码' : login.loggedIn ? '已登录' : '未登录';
+  const loginColor = !login ? 'default' : login.blocked ? 'error' : login.loggedIn ? 'success' : 'warning';
+
+  return (
+    <Paper sx={{ p: 2 }}>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }} flexWrap="wrap">
+        <Typography variant="h6">专用 Chrome（登录态）</Typography>
+        <Chip size="small" color={status?.running ? 'success' : 'default'} label={status?.running ? '已启动' : '未启动'} />
+        <Chip size="small" color={loginColor} label={`抖音主站 ${loginLabel}`} />
+      </Stack>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        登录与扫码在宿主机的专用 Chrome 窗口完成；手机端发起时会显示宿主机引导并自动刷新状态。
+      </Typography>
+      {probeResult?.error && <Alert severity="error" sx={{ mb: 1 }}>体检失败：{probeResult.error}</Alert>}
+      <Stack direction="row" spacing={1}>
+        <Button variant="contained" size="small" disabled={opening} onClick={() => void openLogin()}>
+          打开登录页
+        </Button>
+        <Button variant="outlined" size="small" disabled={probing} onClick={() => void probe(true)}>
+          {probing ? '检测中…' : '登录失效体检'}
+        </Button>
+      </Stack>
+    </Paper>
+  );
+}
 
 function EnvRow({ label, value, ok }: { label: string; value: string; ok: boolean }) {
   return (
@@ -236,6 +269,7 @@ export default function CollectionPage() {
             <AccountTable accounts={accounts} />
           )}
         </Paper>
+        <ChromeCard />
         <EnvCard />
       </Stack>
       <AddAccountDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
