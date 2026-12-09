@@ -27,7 +27,9 @@ import {
   Tabs,
   TextField,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import type { ContentItem } from '@shared/types';
 import { useGetAccountsQuery } from '../api/accounts';
 import { useAnalyzeItemMutation } from '../api/analysis';
@@ -177,6 +179,80 @@ function ItemTable({ items }: { items: ContentItem[] }) {
   );
 }
 
+function ItemCards({ items }: { items: ContentItem[] }) {
+  const [downloadItem, { isLoading: downloading }] = useDownloadItemMutation();
+  const [analyzeItem, { isLoading: analyzing }] = useAnalyzeItemMutation();
+
+  return (
+    <Stack spacing={1}>
+      {items.map((item) => {
+        const analysis = ANALYSIS_LABEL[item.analysisState] ?? { label: item.analysisState, color: 'default' as const };
+        const cache = CACHE_LABEL[item.cacheState] ?? { label: item.cacheState, color: 'default' as const };
+        return (
+          <Paper key={item.id} variant="outlined" sx={{ p: 1.5 }}>
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+              {item.isTop && <Chip size="small" label="置顶" />}
+              {item.lifecycle === 'breakout' && <Chip size="small" color="error" label="爆款" />}
+              <Chip size="small" color={analysis.color} label={analysis.label} />
+              <Chip size="small" color={cache.color} label={cache.label} />
+            </Stack>
+            <Typography variant="body2" sx={{ mt: 1, wordBreak: 'break-word' }}>
+              <Link href={item.url} target="_blank" rel="noreferrer" underline="hover">
+                {item.title || item.platformId}
+              </Link>
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {item.accountName || '—'} · {item.publishedAt ? new Date(item.publishedAt).toLocaleDateString('zh-CN') : '—'}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              赞 {formatCount(item.metrics.like)} / 评 {formatCount(item.metrics.comment)} / 藏{' '}
+              {formatCount(item.metrics.collect)} / 转 {formatCount(item.metrics.share)} · 相对热度{' '}
+              {item.relativeHeat === null ? '—' : `${item.relativeHeat.toFixed(1)}×`}
+            </Typography>
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
+              {item.cacheState === 'cached' && (
+                <Link href={mediaFileUrl(item.id)} target="_blank" rel="noreferrer" underline="hover">
+                  播放
+                </Link>
+              )}
+              {item.artifacts.includes('cover') && (
+                <Link href={artifactUrl(item.id, 'cover')} target="_blank" rel="noreferrer" underline="hover">
+                  封面
+                </Link>
+              )}
+              {item.artifacts.includes('first10s') && (
+                <Link href={artifactUrl(item.id, 'first10s')} target="_blank" rel="noreferrer" underline="hover">
+                  前10秒
+                </Link>
+              )}
+              {item.cacheState !== 'cached' && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  disabled={downloading || item.cacheState === 'downloading'}
+                  onClick={() => void downloadItem(item.id)}
+                >
+                  下载
+                </Button>
+              )}
+              {item.cacheState === 'cached' && item.analysisState === 'none' && (
+                <Button size="small" variant="outlined" disabled={analyzing} onClick={() => void analyzeItem(item.id)}>
+                  分析
+                </Button>
+              )}
+              {(item.analysisState === 'done' || item.analysisState === 'partial') && (
+                <Link component={RouterLink} to={`/analysis/${item.id}`} underline="hover">
+                  看报告
+                </Link>
+              )}
+            </Stack>
+          </Paper>
+        );
+      })}
+    </Stack>
+  );
+}
+
 function MediaCacheCard() {
   const { data: cache } = useGetMediaCacheQuery();
   const [setQuota, { isLoading: saving }] = useSetMediaQuotaMutation();
@@ -252,10 +328,17 @@ function MediaCacheCard() {
 }
 
 export default function AnalysisListPage() {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [accountId, setAccountId] = useState<number | undefined>(undefined);
-  const [lifecycle, setLifecycle] = useState<'' | 'breakout'>('');
+  const [view, setView] = useState<'' | 'breakout' | 'analyzed'>('');
   const { data: accounts } = useGetAccountsQuery();
-  const { data, isLoading } = useGetItemsQuery({ accountId, lifecycle: lifecycle || undefined, limit: 100 });
+  const { data, isLoading } = useGetItemsQuery({
+    accountId,
+    lifecycle: view === 'breakout' ? 'breakout' : undefined,
+    analyzed: view === 'analyzed' ? true : undefined,
+    limit: 100,
+  });
 
   return (
     <Box>
@@ -266,9 +349,15 @@ export default function AnalysisListPage() {
         <MediaCacheCard />
         <Paper sx={{ p: 2 }}>
         <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
-          <Tabs value={lifecycle} onChange={(_event, next: '' | 'breakout') => setLifecycle(next)}>
+          <Tabs
+            value={view}
+            onChange={(_event, next: '' | 'breakout' | 'analyzed') => setView(next)}
+            variant="scrollable"
+            scrollButtons="auto"
+          >
             <Tab value="" label="全部作品" />
             <Tab value="breakout" label="爆款作品" />
+            <Tab value="analyzed" label="已分析" />
           </Tabs>
           <FormControl size="small" sx={{ minWidth: 200 }}>
             <InputLabel id="account-filter-label">账号</InputLabel>
@@ -298,6 +387,8 @@ export default function AnalysisListPage() {
           <LinearProgress />
         ) : !data || data.items.length === 0 ? (
           <Alert severity="info">还没有入库作品。先在「抓取管理」添加账号并采集。</Alert>
+        ) : isMobile ? (
+          <ItemCards items={data.items} />
         ) : (
           <ItemTable items={data.items} />
         )}

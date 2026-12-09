@@ -107,6 +107,7 @@ function ReportTab({ report }: { report: AnalysisReport }) {
         {segments.length === 0 ? (
           <Alert severity="warning">轻量模型未给出有效分段，请查看转写原文。</Alert>
         ) : (
+          <Box sx={{ overflowX: 'auto' }}>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -129,6 +130,7 @@ function ReportTab({ report }: { report: AnalysisReport }) {
               ))}
             </TableBody>
           </Table>
+          </Box>
         )}
       </Paper>
 
@@ -257,6 +259,7 @@ function SignalsTab({ report }: { report: AnalysisReport }) {
           声学能量（逐秒）
         </Typography>
         <EnergyStrip energy={features.energy} />
+        <Box sx={{ overflowX: 'auto' }}>
         <Table size="small">
           <TableHead>
             <TableRow>
@@ -279,6 +282,7 @@ function SignalsTab({ report }: { report: AnalysisReport }) {
             ))}
           </TableBody>
         </Table>
+        </Box>
       </Paper>
       {report.degraded.length > 0 && (
         <Alert severity="warning">
@@ -298,6 +302,7 @@ function TranscriptTab({ segments, provider }: { segments: TranscriptSegment[]; 
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         转写来源：{provider} · {segments.length} 段
       </Typography>
+      <Box sx={{ overflowX: 'auto' }}>
       <Table size="small">
         <TableBody>
           {segments.map((segment, index) => (
@@ -310,6 +315,7 @@ function TranscriptTab({ segments, provider }: { segments: TranscriptSegment[]; 
           ))}
         </TableBody>
       </Table>
+      </Box>
     </Paper>
   );
 }
@@ -323,6 +329,7 @@ function RunsCard({ itemId }: { itemId: number }) {
       <Typography variant="subtitle2" gutterBottom>
         分析记录
       </Typography>
+      <Box sx={{ overflowX: 'auto' }}>
       <Table size="small">
         <TableHead>
           <TableRow>
@@ -351,6 +358,7 @@ function RunsCard({ itemId }: { itemId: number }) {
           ))}
         </TableBody>
       </Table>
+      </Box>
     </Paper>
   );
 }

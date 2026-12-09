@@ -307,6 +307,7 @@ export function listItems(filter: {
   id?: number;
   accountId?: number;
   lifecycle?: string;
+  analyzed?: boolean;
   limit: number;
   offset: number;
 }): { items: ContentItem[]; total: number } {
@@ -324,6 +325,9 @@ export function listItems(filter: {
   if (filter.lifecycle) {
     conditions.push('i.lifecycle = ?');
     params.push(filter.lifecycle);
+  }
+  if (filter.analyzed) {
+    conditions.push("i.analysis_state IN ('done', 'partial')");
   }
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
