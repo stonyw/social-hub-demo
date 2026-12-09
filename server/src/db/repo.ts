@@ -1,0 +1,285 @@
+import type { Account, CollectRun, ItemMetrics } from '@shared/types';
+import { getDb, nowIso } from './index';
+
+interface AccountRow {
+  id: number;
+  platform: string;
+  platform_id: string;
+  name: string;
+  url: string;
+  followers: number | null;
+  domain: string;
+  source: string;
+  baseline_likes: number | null;
+  posts_per_week: number | null;
+  collect_freq_per_day: number;
+  enabled: number;
+  last_success_at: string | null;
+  created_at: string;
+}
+
+interface RunRow {
+  id: number;
+  account_id: number | null;
+  account_name: string | null;
+  source: string;
+  status: CollectRun['status'];
+  items: number;
+  error: string | null;
+  raw_path: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+function mapAccount(row: AccountRow): Account {
+  return {
+    id: row.id,
+    platform: row.platform,
+    platformId: row.platform_id,
+    name: row.name,
+    url: row.url,
+    followers: row.followers,
+    domain: row.domain,
+    source: row.source,
+    baselineLikes: row.baseline_likes,
+    postsPerWeek: row.posts_per_week,
+    collectFreqPerDay: row.collect_freq_per_day,
+    enabled: row.enabled === 1,
+    lastSuccessAt: row.last_success_at,
+    createdAt: row.created_at,
+  };
+}
+
+function mapRun(row: RunRow): CollectRun {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    accountName: row.account_name,
+    source: row.source,
+    status: row.status,
+    items: row.items,
+    error: row.error,
+    rawPath: row.raw_path,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+  };
+}
+
+export function listAccounts(): Account[] {
+  const rows = getDb().prepare('SELECT * FROM account ORDER BY id DESC').all() as unknown as AccountRow[];
+  return rows.map(mapAccount);
+}
+
+export function getAccount(id: number): Account | null {
+  const row = getDb().prepare('SELECT * FROM account WHERE id = ?').get(id) as unknown as AccountRow | undefined;
+  return row ? mapAccount(row) : null;
+}
+
+export function upsertAccount(input: {
+  platform: string;
+  platformId: string;
+  name?: string;
+  url?: string;
+  followers?: number | null;
+  domain?: string;
+  source?: string;
+}): Account {
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO account (platform, platform_id, name, url, followers, domain, source, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(platform, platform_id) DO UPDATE SET
+       name = CASE WHEN excluded.name != '' THEN excluded.name ELSE account.name END,
+       url = CASE WHEN excluded.url != '' THEN excluded.url ELSE account.url END,
+       followers = COALESCE(excluded.followers, account.followers)`,
+  ).run(
+    input.platform,
+    input.platformId,
+    input.name ?? '',
+    input.url ?? '',
+    input.followers ?? null,
+    input.domain ?? '',
+    input.source ?? 'manual',
+    nowIso(),
+  );
+  const row = db
+    .prepare('SELECT * FROM account WHERE platform = ? AND platform_id = ?')
+    .get(input.platform, input.platformId) as unknown as AccountRow;
+  return mapAccount(row);
+}
+
+export function updateAccount(id: number, patch: { enabled?: boolean; domain?: string }): Account | null {
+  const db = getDb();
+  if (patch.enabled !== undefined) db.prepare('UPDATE account SET enabled = ? WHERE id = ?').run(patch.enabled ? 1 : 0, id);
+  if (patch.domain !== undefined) db.prepare('UPDATE account SET domain = ? WHERE id = ?').run(patch.domain, id);
+  return getAccount(id);
+}
+
+export function deleteAccount(id: number): void {
+  getDb().prepare('DELETE FROM account WHERE id = ?').run(id);
+}
+
+export function markAccountSuccess(id: number, patch: { name?: string; followers?: number | null }): void {
+  const db = getDb();
+  db.prepare(
+    `UPDATE account
+     SET last_success_at = ?,
+         name = CASE WHEN ? != '' THEN ? ELSE name END,
+         followers = COALESCE(?, followers)
+     WHERE id = ?`,
+  ).run(nowIso(), patch.name ?? '', patch.name ?? '', patch.followers ?? null, id);
+}
+
+export function createRun(accountId: number | null, source: string): CollectRun {
+  const db = getDb();
+  const result = db
+    .prepare('INSERT INTO collect_run (account_id, source, status, started_at) VALUES (?, ?, ?, ?)')
+    .run(accountId, source, 'running', nowIso());
+  return getRun(Number(result.lastInsertRowid))!;
+}
+
+export function getRun(id: number): CollectRun | null {
+  const row = getDb()
+    .prepare(
+      `SELECT r.*, a.name AS account_name FROM collect_run r LEFT JOIN account a ON a.id = r.account_id WHERE r.id = ?`,
+    )
+    .get(id) as unknown as RunRow | undefined;
+  return row ? mapRun(row) : null;
+}
+
+export function finishRun(
+  id: number,
+  patch: { status: CollectRun['status']; items: number; error?: string | null; rawPath?: string | null },
+): CollectRun | null {
+  getDb()
+    .prepare('UPDATE collect_run SET status = ?, items = ?, error = ?, raw_path = ?, finished_at = ? WHERE id = ?')
+    .run(patch.status, patch.items, patch.error ?? null, patch.rawPath ?? null, nowIso(), id);
+  return getRun(id);
+}
+
+export function listRuns(limit = 50): CollectRun[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT r.*, a.name AS account_name FROM collect_run r
+       LEFT JOIN account a ON a.id = r.account_id
+       ORDER BY r.id DESC LIMIT ?`,
+    )
+    .all(limit) as unknown as RunRow[];
+  return rows.map(mapRun);
+}
+
+export interface ItemUpsertInput {
+  platform: string;
+  platformId: string;
+  accountId: number | null;
+  title?: string;
+  text?: string;
+  url?: string;
+  coverUrl?: string | null;
+  publishedAt?: string | null;
+  isTop?: boolean;
+}
+
+export interface ItemRow {
+  id: number;
+  platform: string;
+  platform_id: string;
+  account_id: number | null;
+  content_type: string;
+  title: string;
+  text: string;
+  url: string;
+  cover_url: string | null;
+  published_at: string | null;
+  is_top: number;
+  lifecycle: string;
+  cache_state: string;
+  analysis_state: string;
+  media_path: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+}
+
+export function upsertItem(input: ItemUpsertInput): { item: ItemRow; isNew: boolean } {
+  const db = getDb();
+  const existing = db
+    .prepare('SELECT * FROM content_item WHERE platform = ? AND platform_id = ?')
+    .get(input.platform, input.platformId) as unknown as ItemRow | undefined;
+  const now = nowIso();
+
+  if (!existing) {
+    const result = db
+      .prepare(
+        `INSERT INTO content_item (platform, platform_id, account_id, title, text, url, cover_url, published_at, is_top, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.platform,
+        input.platformId,
+        input.accountId,
+        input.title ?? '',
+        input.text ?? '',
+        input.url ?? '',
+        input.coverUrl ?? null,
+        input.publishedAt ?? null,
+        input.isTop ? 1 : 0,
+        now,
+        now,
+      );
+    const item = db.prepare('SELECT * FROM content_item WHERE id = ?').get(Number(result.lastInsertRowid)) as unknown as ItemRow;
+    return { item, isNew: true };
+  }
+
+  db.prepare(
+    `UPDATE content_item
+     SET account_id = COALESCE(?, account_id),
+         title = CASE WHEN ? != '' THEN ? ELSE title END,
+         text = CASE WHEN ? != '' THEN ? ELSE text END,
+         url = CASE WHEN ? != '' THEN ? ELSE url END,
+         cover_url = COALESCE(?, cover_url),
+         published_at = COALESCE(?, published_at),
+         is_top = ?,
+         last_seen_at = ?
+     WHERE id = ?`,
+  ).run(
+    input.accountId,
+    input.title ?? '',
+    input.title ?? '',
+    input.text ?? '',
+    input.text ?? '',
+    input.url ?? '',
+    input.url ?? '',
+    input.coverUrl ?? null,
+    input.publishedAt ?? null,
+    input.isTop ? 1 : 0,
+    now,
+    existing.id,
+  );
+  const item = db.prepare('SELECT * FROM content_item WHERE id = ?').get(existing.id) as unknown as ItemRow;
+  return { item, isNew: false };
+}
+
+export function insertMetricsSnapshot(itemId: number, metrics: ItemMetrics, source: 'card' | 'detail'): void {
+  getDb()
+    .prepare(
+      `INSERT INTO item_metrics_snapshot (item_id, sampled_at, like_count, comment_count, collect_count, share_count, play_count, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(itemId, nowIso(), metrics.like, metrics.comment, metrics.collect, metrics.share, metrics.play, source);
+}
+
+export function countItems(accountId: number): number {
+  const row = getDb().prepare('SELECT COUNT(*) AS n FROM content_item WHERE account_id = ?').get(accountId) as { n: number };
+  return Number(row.n);
+}
+
+export function getSetting(key: string): string | null {
+  const row = getDb().prepare('SELECT value FROM setting WHERE key = ?').get(key) as { value: string } | undefined;
+  return row ? row.value : null;
+}
+
+export function setSetting(key: string, value: string): void {
+  getDb()
+    .prepare('INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run(key, value);
+}

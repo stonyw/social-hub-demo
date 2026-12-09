@@ -1,4 +1,30 @@
-import { Alert, Box, Chip, LinearProgress, Paper, Stack, Typography } from '@mui/material';
+import { useState } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControlLabel,
+  LinearProgress,
+  Paper,
+  Stack,
+  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+  useMediaQuery,
+} from '@mui/material';
+import { useTheme } from '@mui/material/styles';
+import type { Account } from '@shared/types';
+import { useAddAccountMutation, useDeleteAccountMutation, useGetAccountsQuery, useUpdateAccountMutation } from '../api/accounts';
 import { useGetEnvQuery } from '../api/env';
 
 function EnvRow({ label, value, ok }: { label: string; value: string; ok: boolean }) {
@@ -15,8 +41,177 @@ function EnvRow({ label, value, ok }: { label: string; value: string; ok: boolea
   );
 }
 
-export default function CollectionPage() {
+function EnvCard() {
   const { data: env, isLoading } = useGetEnvQuery();
+
+  return (
+    <Paper sx={{ p: 2 }}>
+      <Typography variant="h6" gutterBottom>
+        环境健康
+      </Typography>
+      {isLoading || !env ? (
+        <LinearProgress />
+      ) : (
+        <Box>
+          <EnvRow label="Node" value={env.node.version} ok={env.node.ok} />
+          <EnvRow label="专用 Chrome" value={env.chrome.path ?? '未找到 Chrome / Edge'} ok={Boolean(env.chrome.path)} />
+          <EnvRow
+            label="ffmpeg"
+            value={env.ffmpeg.path ? `${env.ffmpeg.path}（${env.ffmpeg.source}）` : '未找到，媒体处理不可用'}
+            ok={Boolean(env.ffmpeg.path)}
+          />
+          <EnvRow
+            label="Python"
+            value={env.python.path ? `${env.python.version} · ${env.python.path}` : '未找到，L1 与 ASR 加速将降级'}
+            ok={Boolean(env.python.path)}
+          />
+          <EnvRow label="CDP 端口" value={String(env.cdpPort)} ok />
+          <EnvRow label="数据目录" value={env.dataDir} ok />
+        </Box>
+      )}
+    </Paper>
+  );
+}
+
+function AddAccountDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [input, setInput] = useState('');
+  const [domain, setDomain] = useState('');
+  const [addAccount, { isLoading, error }] = useAddAccountMutation();
+
+  const submit = async (): Promise<void> => {
+    const result = await addAccount({ input, domain });
+    if ('data' in result) {
+      setInput('');
+      setDomain('');
+      onClose();
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>添加账号</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField
+            label="账号主页链接或分享口令"
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder="https://www.douyin.com/user/... 或 v.douyin.com/..."
+            fullWidth
+            size="small"
+            required
+          />
+          <TextField
+            label="领域标签（可选）"
+            value={domain}
+            onChange={(event) => setDomain(event.target.value)}
+            placeholder="AI 工具 / 效率 / 程序员生活"
+            fullWidth
+            size="small"
+          />
+          {error && <Alert severity="error">无法识别该链接，请粘贴抖音账号主页链接或分享口令。</Alert>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>取消</Button>
+        <Button variant="contained" disabled={isLoading || input.trim().length < 3} onClick={() => void submit()}>
+          添加
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function AccountActions({ account }: { account: Account }) {
+  const [updateAccount] = useUpdateAccountMutation();
+  const [deleteAccount] = useDeleteAccountMutation();
+
+  return (
+    <Stack direction="row" spacing={1} alignItems="center">
+      <FormControlLabel
+        sx={{ m: 0 }}
+        control={
+          <Switch
+            size="small"
+            checked={account.enabled}
+            onChange={(event) => void updateAccount({ id: account.id, enabled: event.target.checked })}
+          />
+        }
+        label={account.enabled ? '启用' : '停用'}
+      />
+      <Button size="small" color="error" onClick={() => void deleteAccount(account.id)}>
+        移除
+      </Button>
+    </Stack>
+  );
+}
+
+function AccountTable({ accounts }: { accounts: Account[] }) {
+  return (
+    <Table size="small">
+      <TableHead>
+        <TableRow>
+          <TableCell>账号</TableCell>
+          <TableCell>粉丝</TableCell>
+          <TableCell>领域</TableCell>
+          <TableCell>基线（中位赞）</TableCell>
+          <TableCell>采集频率</TableCell>
+          <TableCell>最近成功</TableCell>
+          <TableCell>操作</TableCell>
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {accounts.map((account) => (
+          <TableRow key={account.id} hover>
+            <TableCell>
+              <Typography variant="body2">{account.name || account.platformId}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ wordBreak: 'break-all' }}>
+                {account.url}
+              </Typography>
+            </TableCell>
+            <TableCell>{account.followers ?? '—'}</TableCell>
+            <TableCell>{account.domain || '—'}</TableCell>
+            <TableCell>{account.baselineLikes ?? '—'}</TableCell>
+            <TableCell>每日 {account.collectFreqPerDay} 次</TableCell>
+            <TableCell>{account.lastSuccessAt ? new Date(account.lastSuccessAt).toLocaleString('zh-CN') : '—'}</TableCell>
+            <TableCell>
+              <AccountActions account={account} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function AccountCards({ accounts }: { accounts: Account[] }) {
+  return (
+    <Stack spacing={1}>
+      {accounts.map((account) => (
+        <Paper key={account.id} variant="outlined" sx={{ p: 1.5 }}>
+          <Typography variant="body1" fontWeight={600}>
+            {account.name || account.platformId}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            粉丝 {account.followers ?? '—'} · 领域 {account.domain || '—'} · 基线 {account.baselineLikes ?? '—'}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            最近成功 {account.lastSuccessAt ? new Date(account.lastSuccessAt).toLocaleString('zh-CN') : '—'}
+          </Typography>
+          <Box sx={{ mt: 1 }}>
+            <AccountActions account={account} />
+          </Box>
+        </Paper>
+      ))}
+    </Stack>
+  );
+}
+
+export default function CollectionPage() {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const { data: accounts, isLoading } = useGetAccountsQuery();
 
   return (
     <Box>
@@ -25,24 +220,25 @@ export default function CollectionPage() {
       </Typography>
       <Stack spacing={2}>
         <Paper sx={{ p: 2 }}>
-          <Typography variant="h6" gutterBottom>
-            环境健康
-          </Typography>
-          {isLoading || !env ? (
+          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+            <Typography variant="h6">账号库（他人）</Typography>
+            <Button variant="contained" size="small" onClick={() => setDialogOpen(true)}>
+              添加账号
+            </Button>
+          </Stack>
+          {isLoading ? (
             <LinearProgress />
+          ) : !accounts || accounts.length === 0 ? (
+            <Alert severity="info">还没有跟踪账号，粘贴抖音账号主页链接开始。</Alert>
+          ) : isMobile ? (
+            <AccountCards accounts={accounts} />
           ) : (
-            <Box>
-              <EnvRow label="Node" value={env.node.version} ok={env.node.ok} />
-              <EnvRow label="专用 Chrome" value={env.chrome.path ?? '未找到 Chrome / Edge，可在设置中指定路径'} ok={Boolean(env.chrome.path)} />
-              <EnvRow label="ffmpeg" value={env.ffmpeg.path ? `${env.ffmpeg.path}（${env.ffmpeg.source}）` : '未找到，媒体处理不可用'} ok={Boolean(env.ffmpeg.path)} />
-              <EnvRow label="Python" value={env.python.path ? `${env.python.version} · ${env.python.path}` : '未找到，L1 与 ASR 加速将降级'} ok={Boolean(env.python.path)} />
-              <EnvRow label="CDP 端口" value={String(env.cdpPort)} ok />
-              <EnvRow label="数据目录" value={env.dataDir} ok />
-            </Box>
+            <AccountTable accounts={accounts} />
           )}
         </Paper>
-        <Alert severity="info">账号库、采集执行记录与登录态体检将在 P1 落地。</Alert>
+        <EnvCard />
       </Stack>
+      <AddAccountDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
     </Box>
   );
 }

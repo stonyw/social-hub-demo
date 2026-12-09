@@ -1,0 +1,79 @@
+import type { DatabaseSync } from 'node:sqlite';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS account (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  platform TEXT NOT NULL,
+  platform_id TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '',
+  followers INTEGER,
+  domain TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'manual',
+  baseline_likes REAL,
+  posts_per_week REAL,
+  collect_freq_per_day REAL NOT NULL DEFAULT 1,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_success_at TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE(platform, platform_id)
+);
+
+CREATE TABLE IF NOT EXISTS collect_run (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_id INTEGER,
+  source TEXT NOT NULL,
+  status TEXT NOT NULL,
+  items INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  raw_path TEXT,
+  started_at TEXT NOT NULL,
+  finished_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS content_item (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  platform TEXT NOT NULL,
+  platform_id TEXT NOT NULL,
+  account_id INTEGER,
+  content_type TEXT NOT NULL DEFAULT 'video',
+  title TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '',
+  cover_url TEXT,
+  published_at TEXT,
+  is_top INTEGER NOT NULL DEFAULT 0,
+  lifecycle TEXT NOT NULL DEFAULT 'normal',
+  cache_state TEXT NOT NULL DEFAULT 'none',
+  analysis_state TEXT NOT NULL DEFAULT 'none',
+  media_path TEXT,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  UNIQUE(platform, platform_id)
+);
+
+CREATE TABLE IF NOT EXISTS item_metrics_snapshot (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id INTEGER NOT NULL,
+  sampled_at TEXT NOT NULL,
+  like_count INTEGER,
+  comment_count INTEGER,
+  collect_count INTEGER,
+  share_count INTEGER,
+  play_count INTEGER,
+  source TEXT NOT NULL DEFAULT 'card'
+);
+
+CREATE TABLE IF NOT EXISTS setting (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_item_account ON content_item(account_id);
+CREATE INDEX IF NOT EXISTS idx_metrics_item ON item_metrics_snapshot(item_id, sampled_at);
+CREATE INDEX IF NOT EXISTS idx_run_account ON collect_run(account_id, started_at);
+`;
+
+export function applySchema(db: DatabaseSync): void {
+  db.exec(SCHEMA);
+}

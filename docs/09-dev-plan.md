@@ -155,6 +155,7 @@ L1：场景切点、烧录字幕 OCR、能量 / 情绪曲线（Python）；不�
 每完成一个切片追加一条记录，提交信息使用 `Px-nn` 编号。
 
 <!-- progress-log -->
+- **P1-01**（已完成）数据层与账号库：`node:sqlite`（WAL）+ 幂等 schema（account / collect_run / content_item / item_metrics_snapshot / setting）；仓储层含账号 CRUD、采集记录、作品 upsert 与指标快照；抖音链接解析（主页 URL、分享口令、短链重定向）；账号 API 与账号库 UI（桌面表格 / 手机卡片、添加对话框、启停与移除）。验证：typecheck、build、带口令的链接创建成功、无法识别的输入返回 400、列表与删除正常。
 - **P0-04**（已完成）双平台启动与环境探测：`scripts/setup.mjs`（安装依赖 → 补装 ffmpeg-static 二进制 → 构建前端）+ `start.bat`（Windows）/ `start.command`（macOS）双击入口；环境探测模块按平台枚举 Chrome/Edge、ffmpeg（ffmpeg-static 优先，回退系统 ffmpeg）、Python，并通过 `/api/env` 暴露；抓取管理页展示环境健康卡片。验证：typecheck、build、`/api/env` 返回本机 Chrome/ffmpeg/Python 路径，`node scripts/setup.mjs` 幂等通过。备注：Windows 11 实机仍未验证（脚本仅在 macOS 执行过）。
 - **P0-03**（已完成）访问令牌与手机配对：访问状态持久化在 `config/access.json`（0600）；`/api/*` 与 `/ws` 强制令牌校验（timing-safe）；局域网开关通过重启监听器切换 127.0.0.1 / 0.0.0.0；一次性配对码（10 分钟 TTL）+ 二维码（`qrcode`）换取令牌；前端 `auth` slice + `TokenGate`（支持 `?token=` 与 `?pair=` 两种进入方式），设置页「访问与配对」可用。验证：无令牌 401、错误令牌 401、正确令牌 200；配对码交换成功且二次交换 403；开启局域网后 `http://192.168.31.31:4780` 可访问，二维码接口返回 data URL。备注：iOS Safari / Android Chrome 真机未验证；Windows 11 防火墙放行未验证。
 - **P0-02**（已完成）响应式 App Shell 与实时通道：桌面左导航（220px / 可折叠 56px）+ 内容区、手机底部标签导航与连接状态条；`connection` slice 记录连接状态、事件时间、「数据截至」与宿主机引导状态；服务端 `/ws` 事件总线（hello / status 心跳 / 采集与分析事件）驱动 RTK Query 缓存失效；SPA 路由回退。验证：typecheck、build、`/analysis` 路由回退 200、WebSocket 握手收到 hello。

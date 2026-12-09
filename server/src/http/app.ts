@@ -6,6 +6,7 @@ import { config } from '../config';
 import { verifyToken } from '../access/store';
 import { logger } from '../logger';
 import { registerAccess } from './routes/access';
+import { registerAccounts } from './routes/accounts';
 import { registerEnv } from './routes/env';
 import { registerHealth } from './routes/health';
 import { registerWs } from './routes/ws';
@@ -27,6 +28,7 @@ export async function createApp(): Promise<FastifyInstance> {
 
   registerHealth(app);
   registerAccess(app);
+  registerAccounts(app);
   registerEnv(app);
   registerWs(app, (request) => verifyToken(extractToken(request)));
 

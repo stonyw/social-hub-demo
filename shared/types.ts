@@ -35,6 +35,64 @@ export interface EnvStatus {
   dataDir: string;
 }
 
+export interface Account {
+  id: number;
+  platform: string;
+  platformId: string;
+  name: string;
+  url: string;
+  followers: number | null;
+  domain: string;
+  source: string;
+  baselineLikes: number | null;
+  postsPerWeek: number | null;
+  collectFreqPerDay: number;
+  enabled: boolean;
+  lastSuccessAt: string | null;
+  createdAt: string;
+}
+
+export interface CollectRun {
+  id: number;
+  accountId: number | null;
+  accountName: string | null;
+  source: string;
+  status: 'queued' | 'running' | 'success' | 'failed' | 'blocked';
+  items: number;
+  error: string | null;
+  rawPath: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface ItemMetrics {
+  like: number | null;
+  comment: number | null;
+  collect: number | null;
+  share: number | null;
+  play: number | null;
+}
+
+export interface CollectorItem {
+  id: string;
+  kind: 'content_item';
+  title: string;
+  url: string;
+  published_at?: string | null;
+  content_type?: 'video' | 'image_text' | 'article';
+  text?: string;
+  cover_url?: string | null;
+  is_top?: boolean;
+  metrics?: ItemMetrics;
+  account?: { platform_id: string; name?: string; url?: string };
+}
+
+export interface CollectorDocument {
+  version: 1;
+  fetched_at: string;
+  items: CollectorItem[];
+}
+
 export type ServerEvent =
   | { type: 'hello'; ts: string }
   | { type: 'status'; ts: string; dataAsOf?: string }
