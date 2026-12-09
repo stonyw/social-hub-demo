@@ -52,7 +52,7 @@ export default function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { status, dataAsOf } = useAppSelector((state) => state.connection);
+  const { status, dataAsOf, hostGuidance } = useAppSelector((state) => state.connection);
 
   const width = collapsed ? DRAWER_COLLAPSED_WIDTH : DRAWER_WIDTH;
   const activeItems = NAV_ITEMS.filter((item) => item.enabled);
@@ -64,9 +64,17 @@ export default function AppShell() {
   const connectionBanner =
     status === 'connected' ? null : (
       <Alert severity={status === 'connecting' ? 'info' : 'warning'} sx={{ borderRadius: 0 }}>
-        {status === 'connecting' ? '正在连接后端服务…' : '连接已断开，正在自动重连…'}
+        {status === 'connecting'
+          ? '正在连接后端服务…'
+          : `连接已断开，正在自动重连…（页面数据截至 ${dataAsOf ? new Date(dataAsOf).toLocaleTimeString('zh-CN') : '—'}）`}
       </Alert>
     );
+
+  const guidanceBanner = hostGuidance ? (
+    <Alert severity="warning" sx={{ borderRadius: 0 }}>
+      宿主机操作：{hostGuidance.message}
+    </Alert>
+  ) : null;
 
   const footer = (
     <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1 }}>
@@ -90,6 +98,7 @@ export default function AppShell() {
           </Toolbar>
         </AppBar>
         {connectionBanner}
+        {guidanceBanner}
         <Box sx={{ p: 2 }}>
           <Outlet />
         </Box>
@@ -162,6 +171,7 @@ export default function AppShell() {
       </Drawer>
       <Box component="main" sx={{ flexGrow: 1, minWidth: 0 }}>
         {connectionBanner}
+        {guidanceBanner}
         <Box sx={{ p: 3 }}>
           <Outlet />
         </Box>

@@ -61,6 +61,22 @@ function ChromeCard() {
   );
 }
 
+function SourceCard() {
+  return (
+    <Paper sx={{ p: 2 }}>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
+        <Typography variant="h6">采集源</Typography>
+        <Chip size="small" color="success" label="抖音 · 已接入" />
+        <Chip size="small" label="小红书 / B 站 · 后置" />
+      </Stack>
+      <Typography variant="body2" color="text.secondary">
+        仅读取公开可见内容，只解析渲染后的页面结构，不调用私有接口；单账号串行队列 + 随机抖动，命中验证码或风控立即退避并暂停队列。
+        采集到的媒体仅作内部分析参考，不可用于发布。
+      </Typography>
+    </Paper>
+  );
+}
+
 function EnvRow({ label, value, ok }: { label: string; value: string; ok: boolean }) {
   return (
     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ py: 0.5 }} alignItems={{ sm: 'center' }}>
@@ -193,6 +209,8 @@ const RUN_STATUS: Record<string, { label: string; color: 'default' | 'info' | 's
 };
 
 function RunsCard() {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const { data: runs } = useGetRunsQuery(30);
   const { data: queue } = useGetCollectQueueQuery();
   const [collectDue, { isLoading }] = useCollectDueMutation();
@@ -213,6 +231,31 @@ function RunsCard() {
       </Stack>
       {!runs || runs.length === 0 ? (
         <Alert severity="info">还没有采集记录。账号行点「立即采集」或等定时任务触发。</Alert>
+      ) : isMobile ? (
+        <Stack spacing={1}>
+          {runs.map((run) => {
+            const status = RUN_STATUS[run.status] ?? { label: run.status, color: 'default' as const };
+            return (
+              <Paper key={run.id} variant="outlined" sx={{ p: 1.5 }}>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <Typography variant="body2" fontWeight={600} sx={{ flexGrow: 1 }}>
+                    {run.accountName || (run.accountId ? `#${run.accountId}` : '—')}
+                  </Typography>
+                  <Chip size="small" color={status.color} label={status.label} />
+                </Stack>
+                <Typography variant="body2" color="text.secondary">
+                  {new Date(run.startedAt).toLocaleString('zh-CN')} · {run.source === 'scheduled' ? '定时' : '手动'} · 作品{' '}
+                  {run.items}
+                </Typography>
+                {run.error && (
+                  <Typography variant="body2" color="error">
+                    {run.error}
+                  </Typography>
+                )}
+              </Paper>
+            );
+          })}
+        </Stack>
       ) : (
         <Table size="small">
           <TableHead>
@@ -325,6 +368,7 @@ export default function CollectionPage() {
         抓取管理
       </Typography>
       <Stack spacing={2}>
+        <SourceCard />
         <Paper sx={{ p: 2 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
             <Typography variant="h6">账号库（他人）</Typography>

@@ -5,6 +5,7 @@ import { eventReceived, setStatus } from '../store/connectionSlice';
 import { useAppDispatch } from '../store/hooks';
 
 const RECONNECT_DELAY_MS = 2000;
+const ALL_TAGS = ['Access', 'Account', 'Item', 'Run', 'Report', 'Media', 'Env', 'Settings'] as const;
 
 export function useServerEvents(): void {
   const dispatch = useAppDispatch();
@@ -13,6 +14,7 @@ export function useServerEvents(): void {
     let socket: WebSocket | null = null;
     let timer: number | undefined;
     let disposed = false;
+    let hasConnectedBefore = false;
 
     const connect = (): void => {
       dispatch(setStatus('connecting'));
@@ -21,7 +23,11 @@ export function useServerEvents(): void {
       const query = token ? `?token=${encodeURIComponent(token)}` : '';
       socket = new WebSocket(`${protocol}://${window.location.host}/ws${query}`);
 
-      socket.onopen = () => dispatch(setStatus('connected'));
+      socket.onopen = () => {
+        dispatch(setStatus('connected'));
+        if (hasConnectedBefore) dispatch(api.util.invalidateTags([...ALL_TAGS]));
+        hasConnectedBefore = true;
+      };
       socket.onmessage = (message) => {
         const event = JSON.parse(String(message.data)) as ServerEvent;
         dispatch(eventReceived(event));

@@ -15,10 +15,16 @@ export function registerWs(app: FastifyInstance, authorize: (request: TokenCarri
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(payload));
     };
 
+    const statusEvent = (): unknown => {
+      const ts = new Date().toISOString();
+      return { type: 'status', ts, dataAsOf: ts };
+    };
+
     send({ type: 'hello', ts: new Date().toISOString() });
+    send(statusEvent());
 
     const off = eventBus.on((event) => send(event));
-    const heartbeat = setInterval(() => send({ type: 'status', ts: new Date().toISOString() }), HEARTBEAT_MS);
+    const heartbeat = setInterval(() => send(statusEvent()), HEARTBEAT_MS);
 
     const cleanup = (): void => {
       clearInterval(heartbeat);
