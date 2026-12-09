@@ -8,6 +8,7 @@ import { logger } from '../logger';
 import { registerAccess } from './routes/access';
 import { registerAccounts } from './routes/accounts';
 import { registerChrome } from './routes/chrome';
+import { registerCollect } from './routes/collect';
 import { registerEnv } from './routes/env';
 import { registerHealth } from './routes/health';
 import { registerWs } from './routes/ws';
@@ -31,6 +32,7 @@ export async function createApp(): Promise<FastifyInstance> {
   registerAccess(app);
   registerAccounts(app);
   registerChrome(app);
+  registerCollect(app);
   registerEnv(app);
   registerWs(app, (request) => verifyToken(extractToken(request)));
 

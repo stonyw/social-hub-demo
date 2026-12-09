@@ -134,8 +134,19 @@ export function createRun(accountId: number | null, source: string): CollectRun 
   const db = getDb();
   const result = db
     .prepare('INSERT INTO collect_run (account_id, source, status, started_at) VALUES (?, ?, ?, ?)')
-    .run(accountId, source, 'running', nowIso());
+    .run(accountId, source, 'queued', nowIso());
   return getRun(Number(result.lastInsertRowid))!;
+}
+
+export function startRun(id: number): void {
+  getDb().prepare("UPDATE collect_run SET status = 'running', started_at = ? WHERE id = ?").run(nowIso(), id);
+}
+
+export function countRunsSince(accountId: number, sinceIso: string): number {
+  const row = getDb()
+    .prepare("SELECT COUNT(*) AS n FROM collect_run WHERE account_id = ? AND started_at >= ? AND status = 'success'")
+    .get(accountId, sinceIso) as { n: number };
+  return Number(row.n);
 }
 
 export function getRun(id: number): CollectRun | null {

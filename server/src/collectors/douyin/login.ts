@@ -33,12 +33,18 @@ export async function detectBlock(page: Page): Promise<boolean> {
   return info.hasCaptchaNode || BLOCK_TEXT_PATTERN.test(info.text) || /verify|captcha|sec_verify/i.test(info.url);
 }
 
+const SESSION_COOKIES = ['sessionid', 'sid_tt', 'sessionid_ss'];
+
+export async function hasSessionCookies(page: Page): Promise<boolean> {
+  const cookies = await page.cookies('https://www.douyin.com');
+  return cookies.some((cookie) => SESSION_COOKIES.includes(cookie.name));
+}
+
 export async function probeLogin(page: Page): Promise<DouyinLoginState> {
   await page.goto('https://www.douyin.com/', { waitUntil: 'domcontentloaded', timeout: 30_000 });
   await sleep(1500);
 
-  const cookies = await page.cookies('https://www.douyin.com');
-  const hasSession = cookies.some((cookie) => ['sessionid', 'sid_tt', 'sessionid_ss'].includes(cookie.name));
+  const hasSession = await hasSessionCookies(page);
   const hasLoginPanel = (await page.evaluate(LOGIN_PANEL_SCRIPT)) as boolean;
   const blocked = await detectBlock(page);
 
@@ -71,5 +77,15 @@ export function publishGuidanceDone(): void {
     action: 'douyin-login',
     message: '登录已完成',
     status: 'done',
+  });
+}
+
+export function publishBlockGuidance(): void {
+  eventBus.publish({
+    type: 'host.guidance',
+    ts: new Date().toISOString(),
+    action: 'douyin-verify',
+    message: '检测到验证码或风控页面，请在宿主机的专用 Chrome 窗口完成验证；采集队列已暂停。',
+    status: 'waiting',
   });
 }

@@ -27,6 +27,7 @@ import type { Account } from '@shared/types';
 import { useAddAccountMutation, useDeleteAccountMutation, useGetAccountsQuery, useUpdateAccountMutation } from '../api/accounts';
 import { useGetChromeStatusQuery, useLazyGetChromeStatusQuery, useOpenLoginMutation } from '../api/chrome';
 import { useGetEnvQuery } from '../api/env';
+import { useCollectAccountMutation, useCollectDueMutation, useGetCollectQueueQuery, useGetRunsQuery } from '../api/runs';
 
 function ChromeCard() {
   const { data: status } = useGetChromeStatusQuery(false);
@@ -158,9 +159,13 @@ function AddAccountDialog({ open, onClose }: { open: boolean; onClose: () => voi
 function AccountActions({ account }: { account: Account }) {
   const [updateAccount] = useUpdateAccountMutation();
   const [deleteAccount] = useDeleteAccountMutation();
+  const [collectAccount, { isLoading: collecting }] = useCollectAccountMutation();
 
   return (
-    <Stack direction="row" spacing={1} alignItems="center">
+    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+      <Button size="small" variant="outlined" disabled={collecting} onClick={() => void collectAccount(account.id)}>
+        {collecting ? '已入队' : '立即采集'}
+      </Button>
       <FormControlLabel
         sx={{ m: 0 }}
         control={
@@ -176,6 +181,74 @@ function AccountActions({ account }: { account: Account }) {
         移除
       </Button>
     </Stack>
+  );
+}
+
+const RUN_STATUS: Record<string, { label: string; color: 'default' | 'info' | 'success' | 'warning' | 'error' }> = {
+  queued: { label: '排队中', color: 'default' },
+  running: { label: '采集中', color: 'info' },
+  success: { label: '成功', color: 'success' },
+  failed: { label: '失败', color: 'error' },
+  blocked: { label: '风控暂停', color: 'warning' },
+};
+
+function RunsCard() {
+  const { data: runs } = useGetRunsQuery(30);
+  const { data: queue } = useGetCollectQueueQuery();
+  const [collectDue, { isLoading }] = useCollectDueMutation();
+
+  return (
+    <Paper sx={{ p: 2 }}>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
+        <Typography variant="h6">采集队列与记录</Typography>
+        <Chip size="small" label={`待执行 ${queue?.queued ?? 0}`} />
+        {queue?.working && <Chip size="small" color="info" label="执行中" />}
+        {queue?.blockedUntil && (
+          <Chip size="small" color="warning" label={`风控冷却至 ${new Date(queue.blockedUntil).toLocaleTimeString('zh-CN')}`} />
+        )}
+        <Box sx={{ flexGrow: 1 }} />
+        <Button size="small" variant="outlined" disabled={isLoading} onClick={() => void collectDue()}>
+          采集全部启用账号
+        </Button>
+      </Stack>
+      {!runs || runs.length === 0 ? (
+        <Alert severity="info">还没有采集记录。账号行点「立即采集」或等定时任务触发。</Alert>
+      ) : (
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>时间</TableCell>
+              <TableCell>账号</TableCell>
+              <TableCell>来源</TableCell>
+              <TableCell>状态</TableCell>
+              <TableCell>作品数</TableCell>
+              <TableCell>说明</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {runs.map((run) => {
+              const status = RUN_STATUS[run.status] ?? { label: run.status, color: 'default' as const };
+              return (
+                <TableRow key={run.id} hover>
+                  <TableCell>{new Date(run.startedAt).toLocaleString('zh-CN')}</TableCell>
+                  <TableCell>{run.accountName || (run.accountId ? `#${run.accountId}` : '—')}</TableCell>
+                  <TableCell>{run.source === 'scheduled' ? '定时' : '手动'}</TableCell>
+                  <TableCell>
+                    <Chip size="small" color={status.color} label={status.label} />
+                  </TableCell>
+                  <TableCell>{run.items}</TableCell>
+                  <TableCell>
+                    <Typography variant="body2" color="text.secondary">
+                      {run.error ?? '—'}
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
+    </Paper>
   );
 }
 
@@ -269,6 +342,7 @@ export default function CollectionPage() {
             <AccountTable accounts={accounts} />
           )}
         </Paper>
+        <RunsCard />
         <ChromeCard />
         <EnvCard />
       </Stack>
