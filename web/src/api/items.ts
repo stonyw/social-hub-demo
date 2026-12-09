@@ -19,7 +19,11 @@ export const itemsApi = api.injectEndpoints({
       query: (params) => ({ url: '/items', params: params ?? undefined }),
       providesTags: ['Item'],
     }),
+    getItem: builder.query<ContentItem, number>({
+      query: (id) => `/items/${id}`,
+      providesTags: ['Item'],
+    }),
   }),
 });
 
-export const { useGetItemsQuery } = itemsApi;
+export const { useGetItemsQuery, useGetItemQuery } = itemsApi;

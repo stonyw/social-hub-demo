@@ -1,0 +1,400 @@
+import { useState } from 'react';
+import { Link as RouterLink, useParams } from 'react-router-dom';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Divider,
+  FormControl,
+  InputLabel,
+  LinearProgress,
+  Link,
+  List,
+  ListItem,
+  ListItemText,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  Tab,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Tabs,
+  Typography,
+} from '@mui/material';
+import type { AnalysisReport, AnalysisSegment, TranscriptSegment } from '@shared/types';
+import {
+  useAnalyzeItemMutation,
+  useGetAnalysisRunsQuery,
+  useGetItemReportsQuery,
+  useGetReportQuery,
+} from '../api/analysis';
+import { getToken } from '../api/base';
+import { useGetItemQuery } from '../api/items';
+
+const SEGMENT_COLOR: Record<string, string> = {
+  Hook: '#d32f2f',
+  痛点: '#ed6c02',
+  论证: '#0288d1',
+  演示: '#2e7d32',
+  反转: '#9c27b0',
+  CTA: '#455a64',
+};
+
+function timecode(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+function formatCount(value: number | null): string {
+  if (value === null) return '—';
+  if (value >= 10_000) return `${(value / 10_000).toFixed(1)}万`;
+  return String(value);
+}
+
+function mediaFileUrl(itemId: number): string {
+  return `/api/media/file?itemId=${itemId}&token=${encodeURIComponent(getToken() ?? '')}`;
+}
+
+function artifactUrl(itemId: number, kind: string): string {
+  return `/api/media/artifact?itemId=${itemId}&kind=${kind}&token=${encodeURIComponent(getToken() ?? '')}`;
+}
+
+function SegmentTimeline({ segments }: { segments: AnalysisSegment[] }) {
+  const end = segments.at(-1)?.end ?? 0;
+  if (end <= 0) return null;
+  return (
+    <Stack direction="row" sx={{ height: 12, borderRadius: 1, overflow: 'hidden', mb: 2 }}>
+      {segments.map((segment, index) => (
+        <Box
+          key={`${segment.label}-${index}`}
+          title={`${segment.label} ${timecode(segment.start)}–${timecode(segment.end)}`}
+          sx={{
+            flexGrow: Math.max(segment.end - segment.start, 0.1),
+            bgcolor: SEGMENT_COLOR[segment.label] ?? 'grey.500',
+          }}
+        />
+      ))}
+    </Stack>
+  );
+}
+
+function ReportTab({ report }: { report: AnalysisReport }) {
+  const { report: content, segments } = report;
+  return (
+    <Stack spacing={2}>
+      <Paper sx={{ p: 2 }}>
+        <Typography variant="subtitle1" gutterBottom>
+          一句话结论
+        </Typography>
+        <Typography variant="body1">{content.summary || '—'}</Typography>
+        {content.structure && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            表达结构：{content.structure}
+          </Typography>
+        )}
+      </Paper>
+
+      <Paper sx={{ p: 2 }}>
+        <Typography variant="subtitle1" gutterBottom>
+          结构分段
+        </Typography>
+        <SegmentTimeline segments={segments} />
+        {segments.length === 0 ? (
+          <Alert severity="warning">轻量模型未给出有效分段，请查看转写原文。</Alert>
+        ) : (
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>时间码</TableCell>
+                <TableCell>段落</TableCell>
+                <TableCell>这段在做什么</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {segments.map((segment, index) => (
+                <TableRow key={`${segment.label}-${index}`}>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                    {timecode(segment.start)}–{timecode(segment.end)}
+                  </TableCell>
+                  <TableCell>
+                    <Chip size="small" label={segment.label} sx={{ bgcolor: SEGMENT_COLOR[segment.label], color: '#fff' }} />
+                  </TableCell>
+                  <TableCell>{segment.note || '—'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Paper>
+
+      <Paper sx={{ p: 2 }}>
+        <Stack spacing={1.5}>
+          {content.hooks.length > 0 && (
+            <Box>
+              <Typography variant="subtitle2">开头钩子</Typography>
+              <List dense disablePadding>
+                {content.hooks.map((hook) => (
+                  <ListItem key={hook} disableGutters>
+                    <ListItemText primary={`· ${hook}`} />
+                  </ListItem>
+                ))}
+              </List>
+            </Box>
+          )}
+          {content.reversals.length > 0 && (
+            <Box>
+              <Typography variant="subtitle2">反转 / 预期违背</Typography>
+              <List dense disablePadding>
+                {content.reversals.map((reversal) => (
+                  <ListItem key={reversal} disableGutters>
+                    <ListItemText primary={`· ${reversal}`} />
+                  </ListItem>
+                ))}
+              </List>
+            </Box>
+          )}
+          <Box>
+            <Typography variant="subtitle2">行动号召（CTA）</Typography>
+            <Typography variant="body2">{content.cta ?? '无'}</Typography>
+          </Box>
+          <Divider />
+          {content.reusablePatterns.length > 0 && (
+            <Box>
+              <Typography variant="subtitle2">可复用套路</Typography>
+              <List dense disablePadding>
+                {content.reusablePatterns.map((pattern) => (
+                  <ListItem key={pattern} disableGutters>
+                    <ListItemText primary={`· ${pattern}`} />
+                  </ListItem>
+                ))}
+              </List>
+            </Box>
+          )}
+          {content.adaptationSuggestions.length > 0 && (
+            <Box>
+              <Typography variant="subtitle2">改编建议</Typography>
+              <List dense disablePadding>
+                {content.adaptationSuggestions.map((suggestion) => (
+                  <ListItem key={suggestion} disableGutters>
+                    <ListItemText primary={`· ${suggestion}`} />
+                  </ListItem>
+                ))}
+              </List>
+            </Box>
+          )}
+        </Stack>
+      </Paper>
+
+      {content.risks.length > 0 && (
+        <Alert severity="warning">
+          以下为模型标注的不确定点，需人工复核后再采信：
+          <List dense disablePadding>
+            {content.risks.map((risk) => (
+              <ListItem key={risk} disableGutters>
+                <ListItemText primary={`· ${risk}`} />
+              </ListItem>
+            ))}
+          </List>
+        </Alert>
+      )}
+      <Alert severity="info">
+        L0 报告仅基于 ASR 转写与客观数据；画面类结论（L2/L3）尚未接入，不会出现在本报告中。
+      </Alert>
+    </Stack>
+  );
+}
+
+function TranscriptTab({ segments, provider }: { segments: TranscriptSegment[]; provider: string }) {
+  return (
+    <Paper sx={{ p: 2 }}>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        转写来源：{provider} · {segments.length} 段
+      </Typography>
+      <Table size="small">
+        <TableBody>
+          {segments.map((segment, index) => (
+            <TableRow key={`${segment.start}-${index}`}>
+              <TableCell sx={{ whiteSpace: 'nowrap', width: 110 }}>
+                {timecode(segment.start)}–{timecode(segment.end)}
+              </TableCell>
+              <TableCell>{segment.text}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Paper>
+  );
+}
+
+function RunsCard({ itemId }: { itemId: number }) {
+  const { data } = useGetAnalysisRunsQuery(itemId);
+  const runs = data?.runs ?? [];
+  if (runs.length === 0) return null;
+  return (
+    <Paper sx={{ p: 2 }}>
+      <Typography variant="subtitle2" gutterBottom>
+        分析记录
+      </Typography>
+      <Table size="small">
+        <TableHead>
+          <TableRow>
+            <TableCell>开始</TableCell>
+            <TableCell>来源</TableCell>
+            <TableCell>状态</TableCell>
+            <TableCell>耗时</TableCell>
+            <TableCell>错误</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {runs.slice(0, 5).map((run) => (
+            <TableRow key={run.id}>
+              <TableCell>{new Date(run.startedAt).toLocaleString('zh-CN')}</TableCell>
+              <TableCell>{run.source === 'breakout' ? '爆款自动' : '手动'}</TableCell>
+              <TableCell>
+                <Chip
+                  size="small"
+                  color={run.status === 'success' ? 'success' : run.status === 'failed' ? 'error' : 'info'}
+                  label={run.status}
+                />
+              </TableCell>
+              <TableCell>{run.durationMs === null ? '—' : `${(run.durationMs / 1000).toFixed(1)}s`}</TableCell>
+              <TableCell sx={{ maxWidth: 320, wordBreak: 'break-all' }}>{run.error ?? '—'}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Paper>
+  );
+}
+
+export default function AnalysisReportPage() {
+  const { itemId } = useParams<{ itemId: string }>();
+  const id = Number(itemId);
+  const [tab, setTab] = useState(0);
+  const [selectedReportId, setSelectedReportId] = useState<number | null>(null);
+  const { data: item } = useGetItemQuery(id, { skip: !Number.isFinite(id) });
+  const { data: reports, isLoading } = useGetItemReportsQuery(id, { skip: !Number.isFinite(id) });
+  const { data: selected } = useGetReportQuery(selectedReportId ?? 0, { skip: selectedReportId === null });
+  const [analyze, { isLoading: analyzing }] = useAnalyzeItemMutation();
+
+  const report = selected ?? reports?.latest ?? null;
+
+  if (!Number.isFinite(id)) return <Alert severity="error">作品不存在</Alert>;
+  if (isLoading) return <LinearProgress />;
+
+  return (
+    <Box>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
+        <Button component={RouterLink} to="/analysis" size="small">
+          ← 返回作品库
+        </Button>
+        <Typography variant="h5">拆解报告</Typography>
+        {item?.lifecycle === 'breakout' && <Chip size="small" color="error" label="爆款" />}
+        {report && <Chip size="small" label={`v${report.version} · ${report.layers}`} />}
+      </Stack>
+
+      <Stack spacing={2}>
+        <Paper sx={{ p: 2 }}>
+          <Typography variant="h6">{item?.title || item?.platformId || '—'}</Typography>
+          <Typography variant="body2" color="text.secondary">
+            {item?.accountName || '未知账号'} · 发布 {item?.publishedAt ? new Date(item.publishedAt).toLocaleString('zh-CN') : '—'} ·
+            数据观察 {item?.metricsSampledAt ? new Date(item.metricsSampledAt).toLocaleString('zh-CN') : '—'}
+          </Typography>
+          {item && (
+            <Stack direction="row" spacing={3} sx={{ mt: 1.5 }} flexWrap="wrap" useFlexGap>
+              <Typography variant="body2">赞 {formatCount(item.metrics.like)}</Typography>
+              <Typography variant="body2">评 {formatCount(item.metrics.comment)}</Typography>
+              <Typography variant="body2">藏 {formatCount(item.metrics.collect)}</Typography>
+              <Typography variant="body2">转 {formatCount(item.metrics.share)}</Typography>
+              <Typography variant="body2">
+                相对热度 {item.relativeHeat === null ? '—' : `${item.relativeHeat.toFixed(1)}×`}
+              </Typography>
+            </Stack>
+          )}
+          <Stack direction="row" spacing={1} sx={{ mt: 2 }} flexWrap="wrap" useFlexGap alignItems="center">
+            <Button
+              variant="contained"
+              size="small"
+              disabled={analyzing || item?.cacheState !== 'cached'}
+              onClick={() => void analyze(id)}
+            >
+              {report ? '重新分析' : '开始分析'}
+            </Button>
+            {item?.cacheState !== 'cached' && (
+              <Typography variant="body2" color="text.secondary">
+                需先缓存视频才能分析
+              </Typography>
+            )}
+            {reports && reports.reports.length > 1 && (
+              <FormControl size="small" sx={{ minWidth: 160 }}>
+                <InputLabel id="report-version-label">报告版本</InputLabel>
+                <Select
+                  labelId="report-version-label"
+                  label="报告版本"
+                  value={selectedReportId ?? reports.latest?.id ?? ''}
+                  onChange={(event) => setSelectedReportId(Number(event.target.value))}
+                >
+                  {reports.reports.map((meta) => (
+                    <MenuItem key={meta.id} value={meta.id}>
+                      v{meta.version} · {new Date(meta.createdAt).toLocaleString('zh-CN')}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
+          </Stack>
+        </Paper>
+
+        {item?.analysisState === 'running' || item?.analysisState === 'queued' ? (
+          <Alert severity="info">分析进行中，完成后本页会自动刷新。</Alert>
+        ) : null}
+        {item?.analysisState === 'failed' && <Alert severity="error">最近一次分析失败，详见下方分析记录。</Alert>}
+
+        <Tabs value={tab} onChange={(_event, next: number) => setTab(next)}>
+          <Tab label="拆解报告" />
+          <Tab label="转写" />
+          <Tab label="原始物料" />
+        </Tabs>
+
+        {tab === 0 && (report ? <ReportTab report={report} /> : <Alert severity="info">还没有报告，点击「开始分析」。</Alert>)}
+        {tab === 1 &&
+          (report?.transcript ? (
+            <TranscriptTab segments={report.transcript.segments} provider={report.transcript.provider} />
+          ) : (
+            <Alert severity="info">还没有转写结果。</Alert>
+          ))}
+        {tab === 2 && (
+          <Paper sx={{ p: 2 }}>
+            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+              {item?.cacheState === 'cached' && (
+                <Link href={mediaFileUrl(id)} target="_blank" rel="noreferrer" underline="hover">
+                  播放原片
+                </Link>
+              )}
+              {item?.artifacts.includes('cover') && (
+                <Link href={artifactUrl(id, 'cover')} target="_blank" rel="noreferrer" underline="hover">
+                  封面
+                </Link>
+              )}
+              {item?.artifacts.includes('first10s') && (
+                <Link href={artifactUrl(id, 'first10s')} target="_blank" rel="noreferrer" underline="hover">
+                  前 10 秒片段
+                </Link>
+              )}
+            </Stack>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              参考素材仅限内部分析，不进入发布物料。缓存被清空后重新分析会自动重新下载，并追加新版本报告。
+            </Typography>
+          </Paper>
+        )}
+
+        <RunsCard itemId={id} />
+      </Stack>
+    </Box>
+  );
+}

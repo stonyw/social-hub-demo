@@ -14,4 +14,11 @@ export function registerItems(app: FastifyInstance): void {
       offset,
     });
   });
+
+  app.get('/api/items/:id', async (request, reply) => {
+    const id = Number((request.params as { id: string }).id);
+    const item = listItems({ id, limit: 1, offset: 0 }).items[0];
+    if (!item) return reply.code(404).send({ error: 'not_found' });
+    return item;
+  });
 }

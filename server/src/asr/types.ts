@@ -1,18 +1,9 @@
-export interface TranscriptSegment {
-  start: number;
-  end: number;
-  text: string;
-}
+import type { AsrProviderId, Transcript, TranscriptSegment } from '@shared/types';
 
-export interface Transcript {
-  provider: 'whisper-cpp' | 'python' | 'cloud';
-  language: string | null;
-  segments: TranscriptSegment[];
-  text: string;
-}
+export type { Transcript, TranscriptSegment };
 
 export interface AsrProviderStatus {
-  id: 'whisper-cpp' | 'python' | 'cloud';
+  id: AsrProviderId;
   label: string;
   available: boolean;
   reason: string;

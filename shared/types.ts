@@ -117,6 +117,67 @@ export interface CollectorDocument {
   items: CollectorItem[];
 }
 
+export interface TranscriptSegment {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export type AsrProviderId = 'whisper-cpp' | 'python' | 'cloud';
+
+export interface Transcript {
+  provider: AsrProviderId;
+  language: string | null;
+  segments: TranscriptSegment[];
+  text: string;
+}
+
+export interface AnalysisSegment {
+  label: string;
+  start: number;
+  end: number;
+  note: string;
+}
+
+export interface AnalysisReportContent {
+  summary: string;
+  structure: string;
+  hooks: string[];
+  reversals: string[];
+  cta: string | null;
+  reusablePatterns: string[];
+  adaptationSuggestions: string[];
+  risks: string[];
+}
+
+export interface AnalysisReportMeta {
+  id: number;
+  itemId: number;
+  version: number;
+  layers: string;
+  status: 'complete' | 'partial';
+  createdAt: string;
+}
+
+export interface AnalysisReport extends AnalysisReportMeta {
+  transcript: Transcript | null;
+  segments: AnalysisSegment[];
+  report: AnalysisReportContent;
+}
+
+export interface AnalysisRun {
+  id: number;
+  itemId: number;
+  itemTitle: string | null;
+  source: string;
+  status: 'queued' | 'running' | 'success' | 'failed';
+  layers: string;
+  error: string | null;
+  durationMs: number | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
 export type ServerEvent =
   | { type: 'hello'; ts: string }
   | { type: 'status'; ts: string; dataAsOf?: string }

@@ -90,11 +90,38 @@ CREATE TABLE IF NOT EXISTS llm_usage (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS analysis_run (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id INTEGER NOT NULL,
+  source TEXT NOT NULL DEFAULT 'manual',
+  status TEXT NOT NULL,
+  layers TEXT NOT NULL DEFAULT 'L0',
+  error TEXT,
+  duration_ms INTEGER,
+  started_at TEXT NOT NULL,
+  finished_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS analysis_report (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id INTEGER NOT NULL,
+  version INTEGER NOT NULL,
+  layers TEXT NOT NULL,
+  status TEXT NOT NULL,
+  transcript_json TEXT,
+  segments_json TEXT,
+  report_json TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE(item_id, version)
+);
+
 CREATE INDEX IF NOT EXISTS idx_item_account ON content_item(account_id);
 CREATE INDEX IF NOT EXISTS idx_metrics_item ON item_metrics_snapshot(item_id, sampled_at);
 CREATE INDEX IF NOT EXISTS idx_run_account ON collect_run(account_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_artifact_item ON artifact(item_id);
 CREATE INDEX IF NOT EXISTS idx_llm_usage_role ON llm_usage(role, created_at);
+CREATE INDEX IF NOT EXISTS idx_analysis_run_item ON analysis_run(item_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_analysis_report_item ON analysis_report(item_id, version);
 `;
 
 export function applySchema(db: DatabaseSync): void {

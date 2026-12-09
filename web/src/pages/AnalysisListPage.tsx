@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -29,6 +30,7 @@ import {
 } from '@mui/material';
 import type { ContentItem } from '@shared/types';
 import { useGetAccountsQuery } from '../api/accounts';
+import { useAnalyzeItemMutation } from '../api/analysis';
 import { getToken } from '../api/base';
 import { useGetItemsQuery } from '../api/items';
 import {
@@ -78,6 +80,7 @@ function formatCount(value: number | null): string {
 
 function ItemTable({ items }: { items: ContentItem[] }) {
   const [downloadItem, { isLoading: downloading }] = useDownloadItemMutation();
+  const [analyzeItem, { isLoading: analyzing }] = useAnalyzeItemMutation();
 
   return (
     <Table size="small">
@@ -153,6 +156,16 @@ function ItemTable({ items }: { items: ContentItem[] }) {
                     >
                       下载
                     </Button>
+                  )}
+                  {item.cacheState === 'cached' && item.analysisState === 'none' && (
+                    <Button size="small" variant="outlined" disabled={analyzing} onClick={() => void analyzeItem(item.id)}>
+                      分析
+                    </Button>
+                  )}
+                  {(item.analysisState === 'done' || item.analysisState === 'partial') && (
+                    <Link component={RouterLink} to={`/analysis/${item.id}`} underline="hover">
+                      看报告
+                    </Link>
                   )}
                 </Stack>
               </TableCell>
@@ -290,7 +303,7 @@ export default function AnalysisListPage() {
         )}
 
         <Alert severity="info" sx={{ mt: 2 }}>
-          指标缺失显示「—」（≠0）。爆款判定为发布 ≤72h 且相对热度 ≥3×；拆解报告在后续阶段接入。
+          指标缺失显示「—」（≠0）。爆款判定为发布 ≤72h 且相对热度 ≥3×；爆款缓存完成后自动进入拆解，也可手动点「分析」。
         </Alert>
         </Paper>
       </Stack>

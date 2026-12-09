@@ -1,4 +1,15 @@
-import type { Account, CollectRun, ContentItem, ItemMetrics } from '@shared/types';
+import type {
+  Account,
+  AnalysisReport,
+  AnalysisReportContent,
+  AnalysisReportMeta,
+  AnalysisRun,
+  AnalysisSegment,
+  CollectRun,
+  ContentItem,
+  ItemMetrics,
+  Transcript,
+} from '@shared/types';
 import { getDb, nowIso } from './index';
 
 interface AccountRow {
@@ -291,6 +302,7 @@ export interface ItemWithMetrics extends ItemRow {
 }
 
 export function listItems(filter: {
+  id?: number;
   accountId?: number;
   lifecycle?: string;
   limit: number;
@@ -299,6 +311,10 @@ export function listItems(filter: {
   const db = getDb();
   const conditions: string[] = [];
   const params: (number | string)[] = [];
+  if (filter.id !== undefined) {
+    conditions.push('i.id = ?');
+    params.push(filter.id);
+  }
   if (filter.accountId !== undefined) {
     conditions.push('i.account_id = ?');
     params.push(filter.accountId);
@@ -406,6 +422,30 @@ export function setAccountBaseline(id: number, baselineLikes: number | null, pos
     .run(baselineLikes, postsPerWeek, id);
 }
 
+export function latestItemMetrics(itemId: number): ItemMetrics {
+  const row = getDb()
+    .prepare(
+      `SELECT like_count, comment_count, collect_count, share_count, play_count
+       FROM item_metrics_snapshot WHERE item_id = ? ORDER BY sampled_at DESC, id DESC LIMIT 1`,
+    )
+    .get(itemId) as
+    | {
+        like_count: number | null;
+        comment_count: number | null;
+        collect_count: number | null;
+        share_count: number | null;
+        play_count: number | null;
+      }
+    | undefined;
+  return {
+    like: row?.like_count ?? null,
+    comment: row?.comment_count ?? null,
+    collect: row?.collect_count ?? null,
+    share: row?.share_count ?? null,
+    play: row?.play_count ?? null,
+  };
+}
+
 export function setItemLifecycle(id: number, lifecycle: string): void {
   getDb().prepare('UPDATE content_item SET lifecycle = ? WHERE id = ?').run(lifecycle, id);
 }
@@ -511,6 +551,189 @@ export function llmUsageSummary(): LlmUsageSummary[] {
        FROM llm_usage GROUP BY role, endpoint_name, model ORDER BY role, endpoint_name`,
     )
     .all() as unknown as LlmUsageSummary[];
+}
+
+export interface AnalysisRunRow {
+  id: number;
+  item_id: number;
+  item_title: string | null;
+  source: string;
+  status: AnalysisRun['status'];
+  layers: string;
+  error: string | null;
+  duration_ms: number | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+function mapAnalysisRun(row: AnalysisRunRow): AnalysisRun {
+  return {
+    id: row.id,
+    itemId: row.item_id,
+    itemTitle: row.item_title,
+    source: row.source,
+    status: row.status,
+    layers: row.layers,
+    error: row.error,
+    durationMs: row.duration_ms,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+  };
+}
+
+export function createAnalysisRun(itemId: number, source: string, layers: string): AnalysisRun {
+  const db = getDb();
+  const result = db
+    .prepare('INSERT INTO analysis_run (item_id, source, status, layers, started_at) VALUES (?, ?, ?, ?, ?)')
+    .run(itemId, source, 'queued', layers, nowIso());
+  return getAnalysisRun(Number(result.lastInsertRowid))!;
+}
+
+export function getAnalysisRun(id: number): AnalysisRun | null {
+  const row = getDb()
+    .prepare(
+      `SELECT r.*, i.title AS item_title FROM analysis_run r
+       LEFT JOIN content_item i ON i.id = r.item_id WHERE r.id = ?`,
+    )
+    .get(id) as unknown as AnalysisRunRow | undefined;
+  return row ? mapAnalysisRun(row) : null;
+}
+
+export function startAnalysisRun(id: number): AnalysisRun | null {
+  getDb()
+    .prepare("UPDATE analysis_run SET status = 'running', started_at = ? WHERE id = ?")
+    .run(nowIso(), id);
+  return getAnalysisRun(id);
+}
+
+export function finishAnalysisRun(
+  id: number,
+  patch: { status: 'success' | 'failed'; error?: string | null; durationMs: number },
+): AnalysisRun | null {
+  getDb()
+    .prepare('UPDATE analysis_run SET status = ?, error = ?, duration_ms = ?, finished_at = ? WHERE id = ?')
+    .run(patch.status, patch.error ?? null, patch.durationMs, nowIso(), id);
+  return getAnalysisRun(id);
+}
+
+export function listAnalysisRuns(filter: { itemId?: number; limit: number }): AnalysisRun[] {
+  const db = getDb();
+  const where = filter.itemId !== undefined ? 'WHERE r.item_id = ?' : '';
+  const params: (number | string)[] = filter.itemId !== undefined ? [filter.itemId, filter.limit] : [filter.limit];
+  const rows = db
+    .prepare(
+      `SELECT r.*, i.title AS item_title FROM analysis_run r
+       LEFT JOIN content_item i ON i.id = r.item_id
+       ${where} ORDER BY r.id DESC LIMIT ?`,
+    )
+    .all(...params) as unknown as AnalysisRunRow[];
+  return rows.map(mapAnalysisRun);
+}
+
+export function setItemAnalysisState(id: number, state: string): void {
+  getDb().prepare('UPDATE content_item SET analysis_state = ? WHERE id = ?').run(state, id);
+}
+
+export interface AnalysisReportRow {
+  id: number;
+  item_id: number;
+  version: number;
+  layers: string;
+  status: AnalysisReportMeta['status'];
+  transcript_json: string | null;
+  segments_json: string | null;
+  report_json: string | null;
+  created_at: string;
+}
+
+export function insertAnalysisReport(input: {
+  itemId: number;
+  version: number;
+  layers: string;
+  status: AnalysisReportMeta['status'];
+  transcript: Transcript | null;
+  segments: AnalysisSegment[];
+  report: AnalysisReportContent;
+}): AnalysisReport {
+  const db = getDb();
+  const result = db
+    .prepare(
+      `INSERT INTO analysis_report (item_id, version, layers, status, transcript_json, segments_json, report_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      input.itemId,
+      input.version,
+      input.layers,
+      input.status,
+      input.transcript ? JSON.stringify(input.transcript) : null,
+      JSON.stringify(input.segments),
+      JSON.stringify(input.report),
+      nowIso(),
+    );
+  return getAnalysisReport(Number(result.lastInsertRowid))!;
+}
+
+function mapAnalysisReport(row: AnalysisReportRow): AnalysisReport {
+  return {
+    id: row.id,
+    itemId: row.item_id,
+    version: row.version,
+    layers: row.layers,
+    status: row.status,
+    createdAt: row.created_at,
+    transcript: row.transcript_json ? (JSON.parse(row.transcript_json) as Transcript) : null,
+    segments: row.segments_json ? (JSON.parse(row.segments_json) as AnalysisSegment[]) : [],
+    report: row.report_json ? (JSON.parse(row.report_json) as AnalysisReportContent) : emptyReportContent(),
+  };
+}
+
+function emptyReportContent(): AnalysisReportContent {
+  return {
+    summary: '',
+    structure: '',
+    hooks: [],
+    reversals: [],
+    cta: null,
+    reusablePatterns: [],
+    adaptationSuggestions: [],
+    risks: [],
+  };
+}
+
+export function getAnalysisReport(id: number): AnalysisReport | null {
+  const row = getDb().prepare('SELECT * FROM analysis_report WHERE id = ?').get(id) as unknown as
+    | AnalysisReportRow
+    | undefined;
+  return row ? mapAnalysisReport(row) : null;
+}
+
+export function listAnalysisReports(itemId: number): AnalysisReportMeta[] {
+  const rows = getDb()
+    .prepare('SELECT * FROM analysis_report WHERE item_id = ? ORDER BY version DESC')
+    .all(itemId) as unknown as AnalysisReportRow[];
+  return rows.map((row) => ({
+    id: row.id,
+    itemId: row.item_id,
+    version: row.version,
+    layers: row.layers,
+    status: row.status,
+    createdAt: row.created_at,
+  }));
+}
+
+export function latestAnalysisReport(itemId: number): AnalysisReport | null {
+  const row = getDb()
+    .prepare('SELECT * FROM analysis_report WHERE item_id = ? ORDER BY version DESC LIMIT 1')
+    .get(itemId) as unknown as AnalysisReportRow | undefined;
+  return row ? mapAnalysisReport(row) : null;
+}
+
+export function nextReportVersion(itemId: number): number {
+  const row = getDb()
+    .prepare('SELECT COALESCE(MAX(version), 0) AS v FROM analysis_report WHERE item_id = ?')
+    .get(itemId) as { v: number };
+  return Number(row.v) + 1;
 }
 
 export function getSetting(key: string): string | null {

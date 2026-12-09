@@ -1,3 +1,4 @@
+import { enqueueAnalysis } from '../analysis/queue';
 import { getItem, listItemsForDownload, setItemCache } from '../db/repo';
 import { eventBus } from '../events';
 import { logger } from '../logger';
@@ -45,6 +46,7 @@ async function drain(): Promise<void> {
         try {
           await extractArtifacts(itemId);
           publish(itemId, 'artifacts', '封面与前 10 秒片段已归档');
+          if (getItem(itemId)?.lifecycle === 'breakout') enqueueAnalysis(itemId, 'breakout');
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           publish(itemId, 'artifacts_failed', message);
