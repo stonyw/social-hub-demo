@@ -13,6 +13,7 @@ import {
 } from '../db/repo';
 import { eventBus } from '../events';
 import { logger } from '../logger';
+import { enqueueBreakoutDownloads } from '../media/queue';
 import { sleep, withPage } from './chrome';
 import { fetchAccountCards, fetchItemDetail } from './douyin/adapter';
 import { hasSessionCookies, publishBlockGuidance } from './douyin/login';
@@ -165,6 +166,7 @@ async function runJob(job: Job): Promise<void> {
 
     markAccountSuccess(account.id, { name: result.profileName ?? '', followers: result.followers });
     const baseline = recomputeBaseline(account.id);
+    enqueueBreakoutDownloads();
     finishRun(job.runId, { status: 'success', items: result.items, rawPath: result.rawPath });
     publish(
       job.runId,

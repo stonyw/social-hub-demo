@@ -2,7 +2,13 @@ import { useState } from 'react';
 import {
   Alert,
   Box,
+  Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   FormControl,
   InputLabel,
   LinearProgress,
@@ -18,11 +24,19 @@ import {
   TableHead,
   TableRow,
   Tabs,
+  TextField,
   Typography,
 } from '@mui/material';
 import type { ContentItem } from '@shared/types';
 import { useGetAccountsQuery } from '../api/accounts';
+import { getToken } from '../api/base';
 import { useGetItemsQuery } from '../api/items';
+import {
+  useClearMediaCacheMutation,
+  useDownloadItemMutation,
+  useGetMediaCacheQuery,
+  useSetMediaQuotaMutation,
+} from '../api/media';
 
 const ANALYSIS_LABEL: Record<string, { label: string; color: 'default' | 'info' | 'success' | 'warning' | 'error' }> = {
   none: { label: '未分析', color: 'default' },
@@ -33,12 +47,23 @@ const ANALYSIS_LABEL: Record<string, { label: string; color: 'default' | 'info' 
   failed: { label: '失败', color: 'error' },
 };
 
-const CACHE_LABEL: Record<string, { label: string; color: 'default' | 'info' | 'success' | 'warning' }> = {
+const CACHE_LABEL: Record<string, { label: string; color: 'default' | 'info' | 'success' | 'warning' | 'error' }> = {
   none: { label: '未缓存', color: 'default' },
   downloading: { label: '下载中', color: 'info' },
   cached: { label: '已缓存', color: 'success' },
   evicted: { label: '已淘汰', color: 'warning' },
+  failed: { label: '下载失败', color: 'error' },
 };
+
+function mediaFileUrl(itemId: number): string {
+  return `/api/media/file?itemId=${itemId}&token=${encodeURIComponent(getToken() ?? '')}`;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${Math.round(bytes / 1024)} KB`;
+}
 
 function formatCount(value: number | null): string {
   if (value === null) return '—';
@@ -48,6 +73,8 @@ function formatCount(value: number | null): string {
 }
 
 function ItemTable({ items }: { items: ContentItem[] }) {
+  const [downloadItem, { isLoading: downloading }] = useDownloadItemMutation();
+
   return (
     <Table size="small">
       <TableHead>
@@ -60,6 +87,7 @@ function ItemTable({ items }: { items: ContentItem[] }) {
           <TableCell>指标采样</TableCell>
           <TableCell>分析状态</TableCell>
           <TableCell>缓存</TableCell>
+          <TableCell>操作</TableCell>
         </TableRow>
       </TableHead>
       <TableBody>
@@ -95,11 +123,101 @@ function ItemTable({ items }: { items: ContentItem[] }) {
               <TableCell>
                 <Chip size="small" color={cache.color} label={cache.label} />
               </TableCell>
+              <TableCell>
+                {item.cacheState === 'cached' ? (
+                  <Link href={mediaFileUrl(item.id)} target="_blank" rel="noreferrer" underline="hover">
+                    播放
+                  </Link>
+                ) : (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    disabled={downloading || item.cacheState === 'downloading'}
+                    onClick={() => void downloadItem(item.id)}
+                  >
+                    下载
+                  </Button>
+                )}
+              </TableCell>
             </TableRow>
           );
         })}
       </TableBody>
     </Table>
+  );
+}
+
+function MediaCacheCard() {
+  const { data: cache } = useGetMediaCacheQuery();
+  const [setQuota, { isLoading: saving }] = useSetMediaQuotaMutation();
+  const [clearCache, { isLoading: clearing }] = useClearMediaCacheMutation();
+  const [quotaInput, setQuotaInput] = useState('');
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const usageRatio = cache ? Math.min(cache.bytes / cache.quotaBytes, 1) : 0;
+
+  return (
+    <Paper sx={{ p: 2 }}>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
+        <Typography variant="h6">媒体缓存</Typography>
+        {cache && (
+          <Chip
+            size="small"
+            color={usageRatio > 0.9 ? 'warning' : 'default'}
+            label={`${formatBytes(cache.bytes)} / ${cache.quotaGb} GB · ${cache.files} 个文件`}
+          />
+        )}
+        {cache?.queue.working && <Chip size="small" color="info" label={`下载中（待执行 ${cache.queue.queued}）`} />}
+      </Stack>
+      <LinearProgress variant="determinate" value={usageRatio * 100} sx={{ mb: 2 }} />
+      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+        <TextField
+          size="small"
+          type="number"
+          label="配额（GB）"
+          value={quotaInput}
+          onChange={(event) => setQuotaInput(event.target.value)}
+          sx={{ width: 140 }}
+        />
+        <Button
+          size="small"
+          variant="outlined"
+          disabled={saving || Number(quotaInput) < 1}
+          onClick={() => void setQuota(Number(quotaInput))}
+        >
+          保存配额
+        </Button>
+        <Box sx={{ flexGrow: 1 }} />
+        <Button size="small" color="error" disabled={clearing || !cache?.files} onClick={() => setConfirmOpen(true)}>
+          一键清空
+        </Button>
+      </Stack>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        缓存仅供本机分析参考，不可用于发布；超出配额按最近最少使用淘汰，补分析时未命中会重新下载。
+      </Typography>
+
+      <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)}>
+        <DialogTitle>清空媒体缓存？</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            将删除全部已缓存视频（{cache ? formatBytes(cache.bytes) : ''}），已缓存作品会回到「未缓存」，需要时重新下载。
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmOpen(false)}>取消</Button>
+          <Button
+            color="error"
+            disabled={clearing}
+            onClick={() => {
+              void clearCache();
+              setConfirmOpen(false);
+            }}
+          >
+            清空
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Paper>
   );
 }
 
@@ -114,7 +232,9 @@ export default function AnalysisListPage() {
       <Typography variant="h5" sx={{ mb: 2 }}>
         视频拆解 · 作品库
       </Typography>
-      <Paper sx={{ p: 2 }}>
+      <Stack spacing={2}>
+        <MediaCacheCard />
+        <Paper sx={{ p: 2 }}>
         <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
           <Tabs value={lifecycle} onChange={(_event, next: '' | 'breakout') => setLifecycle(next)}>
             <Tab value="" label="全部作品" />
@@ -153,9 +273,10 @@ export default function AnalysisListPage() {
         )}
 
         <Alert severity="info" sx={{ mt: 2 }}>
-          指标缺失显示「—」（≠0）。爆款标记、相对热度与拆解报告在后续阶段接入。
+          指标缺失显示「—」（≠0）。爆款判定为发布 ≤72h 且相对热度 ≥3×；拆解报告在后续阶段接入。
         </Alert>
-      </Paper>
+        </Paper>
+      </Stack>
     </Box>
   );
 }

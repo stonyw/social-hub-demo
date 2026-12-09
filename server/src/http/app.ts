@@ -12,6 +12,7 @@ import { registerCollect } from './routes/collect';
 import { registerEnv } from './routes/env';
 import { registerHealth } from './routes/health';
 import { registerItems } from './routes/items';
+import { registerMedia } from './routes/media';
 import { registerWs } from './routes/ws';
 import { extractToken } from './token';
 
@@ -36,6 +37,7 @@ export async function createApp(): Promise<FastifyInstance> {
   registerCollect(app);
   registerEnv(app);
   registerItems(app);
+  registerMedia(app);
   registerWs(app, (request) => verifyToken(extractToken(request)));
 
   if (fs.existsSync(config.webDist)) {

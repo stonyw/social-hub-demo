@@ -397,6 +397,34 @@ export function setItemLifecycle(id: number, lifecycle: string): void {
   getDb().prepare('UPDATE content_item SET lifecycle = ? WHERE id = ?').run(lifecycle, id);
 }
 
+export function getItem(id: number): ItemRow | null {
+  const row = getDb().prepare('SELECT * FROM content_item WHERE id = ?').get(id) as unknown as ItemRow | undefined;
+  return row ?? null;
+}
+
+export function setItemCache(id: number, cacheState: string, mediaPath: string | null): void {
+  getDb().prepare('UPDATE content_item SET cache_state = ?, media_path = ? WHERE id = ?').run(cacheState, mediaPath, id);
+}
+
+export interface CachedItemRef {
+  id: number;
+  media_path: string;
+}
+
+export function listCachedItems(): CachedItemRef[] {
+  return getDb()
+    .prepare('SELECT id, media_path FROM content_item WHERE media_path IS NOT NULL')
+    .all() as unknown as CachedItemRef[];
+}
+
+export function listItemsForDownload(): { id: number }[] {
+  return getDb()
+    .prepare(
+      "SELECT id FROM content_item WHERE lifecycle = 'breakout' AND cache_state IN ('none', 'evicted') ORDER BY published_at DESC",
+    )
+    .all() as unknown as { id: number }[];
+}
+
 export function getSetting(key: string): string | null {
   const row = getDb().prepare('SELECT value FROM setting WHERE key = ?').get(key) as { value: string } | undefined;
   return row ? row.value : null;

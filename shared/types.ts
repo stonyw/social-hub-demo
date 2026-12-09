@@ -122,4 +122,5 @@ export type ServerEvent =
   | { type: 'status'; ts: string; dataAsOf?: string }
   | { type: 'collect.run'; ts: string; runId: number; accountId: number | null; status: string; message?: string }
   | { type: 'analysis.run'; ts: string; runId: number; itemId: number; status: string; layer?: string; message?: string }
+  | { type: 'media.run'; ts: string; itemId: number; status: string; message?: string }
   | { type: 'host.guidance'; ts: string; action: string; message: string; status: 'waiting' | 'done' };
