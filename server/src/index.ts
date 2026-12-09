@@ -1,6 +1,7 @@
 import { config } from './config';
 import { ensureDirs, paths } from './config/paths';
 import { loadAccess } from './access/store';
+import { stopChrome } from './collectors/chrome';
 import { localUrl, startServer, stopServer } from './http/server';
 import { logger } from './logger';
 import { isPortFree, lanAddresses } from './net';
@@ -28,6 +29,7 @@ async function main(): Promise<void> {
 
   const shutdown = async (signal: string): Promise<void> => {
     logger.info('shutting down', { signal });
+    stopChrome();
     await stopServer();
     process.exit(0);
   };

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { config } from '../config';
@@ -14,6 +14,7 @@ export function sleep(ms: number): Promise<void> {
 }
 
 let activeSite: string | null = null;
+let launchedPid: number | null = null;
 
 function browserUrl(): string {
   return `http://127.0.0.1:${config.cdpPort}`;
@@ -55,6 +56,7 @@ export async function ensureChrome(site = 'douyin'): Promise<Browser> {
     { detached: true, stdio: 'ignore' },
   );
   child.unref();
+  launchedPid = child.pid ?? null;
 
   for (let attempt = 0; attempt < CONNECT_ATTEMPTS; attempt += 1) {
     const browser = await connect();
@@ -70,6 +72,24 @@ export async function ensureChrome(site = 'douyin'): Promise<Browser> {
 
 export function chromeSite(): string | null {
   return activeSite;
+}
+
+export function stopChrome(): void {
+  const pid = launchedPid;
+  launchedPid = null;
+  activeSite = null;
+  if (pid === null) return;
+
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+  } else {
+    try {
+      process.kill(-pid, 'SIGTERM');
+    } catch {
+      // already exited
+    }
+  }
+  logger.info('dedicated chrome stopped', { pid });
 }
 
 export async function withPage<T>(site: string, fn: (page: Page) => Promise<T>): Promise<T> {
