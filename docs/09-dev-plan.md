@@ -1,0 +1,158 @@
+# 开发计划 · 抖音大 V 采集与解析优先
+
+> 版本：v0.1（2026-12-09，方案确认）。上游：[00 总览](./00-overview.md)、[01 采集与热点发现](./01-collection-and-trends.md)、[04 数据获取可行性](./04-data-acquisition-feasibility.md)、[05 拆解分析方法](./05-analysis-methods.md)、[08 产品设计稿](./08-product-design.md)（含 `wireframes/*.wmd`）。
+> 本轮目标：优先打通「抓取抖音大 V 视频数据 → 解析出拆解报告」主链路，并保证后端服务在 **Windows 11 与 macOS** 均可启动、前端在**电脑与手机浏览器**均可访问。
+> 本文档只定开发计划，不含实现代码；当前仓库尚无代码。
+
+## 1. 本轮范围
+
+### 1.1 做
+
+- 抖音账号库：粘贴主页链接 / 分享口令 → 解析账号 → 入库跟踪。
+- 登录态采集：专用 Chrome（独立 profile + CDP）只读渲染抓取，两段式（主页列表卡片级 → 详情页精确指标）。
+- 指标时间序列（`ItemMetricsSnapshot`）、采集执行记录（`CollectRun`）与原始结果落盘。
+- 爆款识别：账号基线 + 相对倍数判定。
+- 视频下载与媒体缓存（配额 + LRU + 一键清空），封面与前 10s 片段归档为参考素材。
+- 解析管线：L0（ASR + LLM 分段与解读）先跑通；L1（本地特征）紧随，Python 不可用时降级。
+- 三张页面：抓取管理、视频拆解、设置（模型配置 / 访问与配对），响应式适配电脑与手机。
+- 双平台启动与局域网配对访问。
+
+### 1.2 本轮不做（后置）
+
+热榜聚合与话题聚类、仪表盘、构件库、创作链路（选题/方向卡/内容包）、发布与数据回收（M6）、Pro 的 L2/L3、托盘壳与安装包（dmg/NSIS）、开机自启、飞书提醒、他人作品评论采集。
+
+### 1.3 相对文档的偏离
+
+- **本轮不嵌入 dsh**：dsh 为 0.1.x 预览版且官方警告破坏性变更（[02 §3](./02-reference-projects.md)），会拖住主线。解析先用薄 OpenAI 兼容客户端，Harness 留到创作/讨论阶段接入，接口预留。
+- **调度器降级**：本轮先做「手动立即采集 + 串行队列 + 随机抖动」，cron 定时与重启补跑放 P5。
+
+## 2. 已确认决策（2026-12-09）
+
+| 决策点 | 结论 | 理由 |
+|---|---|---|
+| 托盘壳与安装包 | 本轮不做；先 `npm start` + 双击脚本（`start.bat` / `start.command`） | 优先打通主链路；打包涉及未签名放行引导，后置更稳 |
+| 解析深度 | 先 L0 跑通，L1 紧随 | L0 只需 LLM + ASR 即可出报告；L1 依赖 Python，需检测/引导/降级链路 |
+| ASR 通道优先级 | ① whisper.cpp 预编译二进制（双平台零 Python）→ ② Python 加速（mlx-whisper / faster-whisper，venv 检测与引导）→ ③ 云 ASR 可配置兜底 | 零 Python 即可用，跨平台一致；本机 Python 3.15 过新，wheel 可能缺失 |
+| 前端 | React + MUI（Material 蓝 `#1976D2`）+ Redux Toolkit | 与设计稿 Material 规范一致；RTK Query 管服务端数据与缓存，slice 管 UI / 会话 / 断线重连状态 |
+| LLM 接入 | 薄 OpenAI 兼容客户端（Base URL + Key + 模型名），先接「轻量结构化 / 深度分析 / 默认兜底」三个用途角色 | 不被预览版 Harness 阻塞；Key 仅存宿主机、不下发前端 |
+
+## 3. 技术选型
+
+| 层 | 选择 | 双平台 / 手机理由 |
+|---|---|---|
+| 后端 | Node ≥22.5 + TypeScript，Fastify + ws | 单一入口启动，不依赖平台 shell 脚本 |
+| 存储 | `node:sqlite`（内置） | 零原生编译，Win/mac 行为一致（better-sqlite3 需按平台编译） |
+| 前端 | React + Vite + TypeScript + MUI + RTK；产物由后端**同源托管** | 手机只访问一个地址，无 CORS / 混合内容问题 |
+| 浏览器驱动 | puppeteer-core + 本机 Chrome / Edge（CDP 9333，按站点独立 profile） | 不下载 Chromium；路径按平台枚举，缺失时环境健康页引导 |
+| 媒体 | `ffmpeg-static`（npm 内置双平台二进制） | 开发机当前未装 ffmpeg，不要求用户手动安装 |
+| 路径与进程 | 统一 `paths.ts`（数据 / 缓存 / profile / 日志目录）；子进程清理分 Windows `taskkill /T` 与 POSIX 进程组 | 避免平台分支散落各处 |
+| 访问 | 默认仅 `127.0.0.1:4780`；设置内显式开启局域网 + 访问令牌 + 一次性配对码二维码 | 与 [settings.wmd](./wireframes/settings.wmd) 的配对设计一致 |
+
+### 3.1 目录结构
+
+```
+server/   Fastify 服务：数据服务、采集器、媒体缓存、解析管线、调度队列
+web/      React + MUI + RTK 前端（build 产物由 server 托管）
+shared/   前后端共享类型（采集协议 v1、API DTO）
+```
+
+### 3.2 前端状态
+
+- RTK Query：账号库、作品列表、执行记录、报告、环境健康等服务端数据与缓存失效。
+- slice：导航与面板开合、筛选条件、宿主机引导状态、WebSocket 连接状态与「数据截至」时间。
+
+### 3.3 开发机现状（2026-12-09 实测）
+
+Node v26.13.0、npm 12.2.3、Python 3.15.2、**未安装 ffmpeg**、已安装 Google Chrome。结论：ffmpeg 走 `ffmpeg-static`；Python 相关能力（L1、ASR 加速）必须可检测、可引导、可降级。
+
+## 4. 阶段与出口标准
+
+### P0 骨架
+
+monorepo 搭建；`npm start` 在 macOS 与 Windows 11 均可启动；前端同源托管；响应式 App Shell（桌面三区 / 手机底部导航）；设置·访问与配对（局域网开关 + 令牌 + 二维码）；环境健康页骨架。
+
+**出口**：两平台启动成功；手机扫码配对后可打开空壳；服务默认只监听回环地址。
+
+### P1 抖音账号采集
+
+账号链接 / 口令解析；专用 Chrome 启动与复用、登录态探测；主页列表卡片级抓取（最新 20 条 + 置顶 `is_top`，忽略直播入口）；详情页精确指标；`ItemMetricsSnapshot` 与 `CollectRun` 记录、原始结果按日期落盘；串行队列 + 随机抖动；验证码 / 风控页立即退避并告警；「空数据 vs 软封锁」判定（不得把封锁记为「无新作品」）。
+
+**出口**：≥5 个大 V 账号可手动采集，指标入库可查；登录在宿主机 Chrome 完成时，手机端显示宿主机引导并自动刷新。
+
+### P2 爆款识别与媒体
+
+账号基线（近 20 条互动中位数 + 7 日发布频率）；新作品相对倍数 ≥3× 且发布 ≤72h 标记「异常爆款」；视频下载（页面可得最高清晰度，接受水印）入缓存，配额 + LRU + 一键清空；封面与前 10s 片段归档为参考素材构件。
+
+**出口**：新爆款自动标记并完成下载；缓存占用与清空在页面可见可控。
+
+### P3 解析管线
+
+L0：ASR（带时间戳）→ 轻量模型功能分段（Hook / 痛点 / 论证 / 演示 / 反转 / CTA）→ 深度模型技巧解读与改编建议 → 版本化 `AnalysisReport`；`AnalysisRun` 记录层级进度、耗时、token、错误。
+L1：场景切点、烧录字幕 OCR、能量 / 情绪曲线（Python）；不可用时报告标「部分降级」，缺失层明示原因。
+队列：本地 ASR / 特征串行，LLM 可并发；优先级「爆款自动 > 手动点选」。
+
+**出口**：任一爆款可手动触发并产出报告；Python 不可用时 L0 仍完整可用。
+
+### P4 三页落地
+
+抓取管理（采集源 / 账号库 / 执行记录 / 环境健康）、视频拆解（作品库三视图 + 报告页）、设置（模型配置 + 访问与配对）；手机端表格降级为卡片列表；WebSocket 断线重连与「数据截至」对齐。
+
+**出口**：电脑与手机都能走完「加账号 → 采集 → 看爆款 → 看报告」。
+
+### P5 后置
+
+托盘壳与打包（dmg / NSIS）、开机自启、cron 调度与重启补跑、自适应频率、飞书提醒。
+
+## 5. Windows 11 / macOS 启动专项
+
+- 单一入口 `npm start`（Node），不依赖 bash / PowerShell 特有语法；另附 `start.bat` 与 `start.command` 供双击。
+- 端口 4780 固定并做占用探测；数据目录必须在本地盘（SQLite WAL 不适合网络盘）。
+- 路径统一走 `path` 与平台目录约定（Windows `%LOCALAPPDATA%`，macOS `~/Library/Application Support`）；日志与子进程输出统一 UTF-8（规避 Windows 中文控制台 GBK 问题）。
+- Chrome / Edge 可执行文件按平台枚举：macOS `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`；Windows `%ProgramFiles%` 与 `%LOCALAPPDATA%` 下的 Chrome，Edge 兜底；均缺失时环境健康页给出引导。
+- 子进程资源限制与清理双实现：Windows `taskkill /T`（后续可换 Job Object），POSIX 进程组。
+- Windows 11 首次绑定局域网地址会弹安全中心警报，引导文案需覆盖「允许专用网络」。
+
+## 6. 电脑与手机访问专项
+
+- 服务默认仅监听 `127.0.0.1`；局域网访问需在设置内显式开启，强制访问令牌 + 一次性配对码二维码；重新生成令牌即断开全部已配对设备。
+- 前端与 API / WebSocket 同源同端口，避免 CORS 与混合内容；不引入自签 HTTPS（iOS 侧成本高）。
+- 手机端：底部标签导航、表格降级卡片列表、Agent 面板转全屏抽屉；需宿主机 GUI 的操作显示宿主机引导卡并自动刷新，不阻塞其他浏览。
+- 媒体统一 mp4 / H.264，保证 iOS Safari 可播；报告与指标为主，视频仅作预览。
+- DHCP 导致局域网 IP 变化时，从设置重新生成配对二维码。
+
+## 7. 本期落地的数据模型
+
+实现：`Platform`、`Account`、`Source`、`CollectRun`、`ContentItem`、`ItemMetricsSnapshot`、`AnalysisReport`、`AnalysisRun`、参考素材构件（封面 / 前 10s 片段）。
+
+预留不实现：`Trend`、`TrendSnapshot`、`Comment`、`Entitlement`、`Publication` / `MetricsSnapshot`。
+
+## 8. 风险与对策
+
+| 风险 | 对策 |
+|---|---|
+| 抖音页面结构易变 | 选择器集中在适配层；每次采集落盘原始 HTML / 截图便于排错；空数据与软封锁分开判定 |
+| 风控与封号 | 只读渲染、不逆向私有接口；低频串行 + 随机抖动；验证码即退避并告警；采集账号与发布账号分离 |
+| 播放量 web 端不可得 | 热度口径用互动数 + 榜单排名，播放量字段允许为空（缺失显示「—」，≠0） |
+| 本机缺 ffmpeg / Python 过新 | ffmpeg 走 `ffmpeg-static`；Python 能力可检测、可引导、可降级，不阻塞主链路 |
+| ASR 首次模型下载与磁盘占用 | 环境健康页显示模型状态与缓存占用；云 ASR 作为可配置兜底 |
+| LLM Key 安全 | Key 仅存宿主机、不下发前端；采集脚本不接触 Key |
+
+## 9. 验证方式
+
+- 每个阶段在 macOS 开发机与一台 Windows 11 实机（或 VM）各启动一次服务并走通出口标准。
+- 手机侧用 iOS Safari 与 Android Chrome 各验证一次配对与页面降级。
+- 采集侧验证：真实账号采集成功、验证码退避、登录失效后暂停并在重登后恢复。
+
+## 10. 待定项（不阻塞开工）
+
+- 抖音 web 端他人作品公开字幕可得性（P1 实测，决定 L0 走「平台字幕优先」还是全量下载 + ASR）。
+- 单条视频大小 / 时长上限、下载重试参数、详情页请求数预算（P2 定）。
+- 分析失败重试次数、夜间批量窗口是否本轮开启（P3 定）。
+- 报表图表库选型（P4 定）。
+
+## 11. 进度
+
+每完成一个切片追加一条记录，提交信息使用 `Px-nn` 编号。
+
+<!-- progress-log -->
+- **P0-01**（已完成）monorepo 骨架：`server`（Fastify + ws + 静态托管）、`web`（Vite + React 19 + MUI + RTK）、`shared`（前后端共享类型）；统一 `paths`/`config`/JSON 行日志；`/api/health` 与 SPA 同源托管。验证：macOS 上 `npm install && npm run typecheck && npm run build && npm start` 通过，`/api/health` 与 `/` 均返回正常。备注：npm 12 默认拦截依赖安装脚本，`ffmpeg-static` 需执行 `npm install-scripts approve ffmpeg-static && npm rebuild ffmpeg-static` 后才有二进制（启动脚本会覆盖）；Windows 11 待实机验证。
