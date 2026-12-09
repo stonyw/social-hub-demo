@@ -37,6 +37,8 @@ export function useServerEvents(): void {
           dispatch(api.util.invalidateTags(['Run', 'Item', 'Report']));
         } else if (event.type === 'media.run') {
           dispatch(api.util.invalidateTags(['Media', 'Item']));
+        } else if (event.type === 'detail.run') {
+          dispatch(api.util.invalidateTags(['Item']));
         }
       };
       socket.onclose = () => {

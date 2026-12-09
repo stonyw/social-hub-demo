@@ -16,6 +16,7 @@ import { registerHealth } from './routes/health';
 import { registerItems } from './routes/items';
 import { registerLlm } from './routes/llm';
 import { registerMedia } from './routes/media';
+import { registerMonitoring } from './routes/monitoring';
 import { registerWs } from './routes/ws';
 import { extractToken } from './token';
 
@@ -41,6 +42,7 @@ export async function createApp(): Promise<FastifyInstance> {
   registerEnv(app);
   registerItems(app);
   registerMedia(app);
+  registerMonitoring(app);
   registerAnalysis(app);
   registerLlm(app);
   registerAsr(app);

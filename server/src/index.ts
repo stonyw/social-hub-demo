@@ -5,6 +5,7 @@ import { stopChrome } from './collectors/chrome';
 import { localUrl, startServer, stopServer } from './http/server';
 import { logger } from './logger';
 import { isPortFree, lanAddresses } from './net';
+import { startDetailScheduler, stopDetailScheduler } from './monitoring/detailQueue';
 
 async function main(): Promise<void> {
   ensureDirs();
@@ -17,6 +18,7 @@ async function main(): Promise<void> {
   }
 
   await startServer();
+  startDetailScheduler();
 
   logger.info('server started', {
     url: localUrl(),
@@ -29,6 +31,7 @@ async function main(): Promise<void> {
 
   const shutdown = async (signal: string): Promise<void> => {
     logger.info('shutting down', { signal });
+    stopDetailScheduler();
     stopChrome();
     await stopServer();
     process.exit(0);

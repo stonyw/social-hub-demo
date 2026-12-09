@@ -92,12 +92,19 @@ export function stopChrome(): void {
   logger.info('dedicated chrome stopped', { pid });
 }
 
-export async function withPage<T>(site: string, fn: (page: Page) => Promise<T>): Promise<T> {
-  const browser = await ensureChrome(site);
-  const page = await browser.newPage();
-  try {
-    return await fn(page);
-  } finally {
-    await page.close().catch(() => undefined);
-  }
+let pageLock: Promise<unknown> = Promise.resolve();
+
+// Every page visit goes through one lock so the homepage queue, the detail queue and downloads never browse at once.
+export function withPage<T>(site: string, fn: (page: Page) => Promise<T>): Promise<T> {
+  const run = pageLock.then(async () => {
+    const browser = await ensureChrome(site);
+    const page = await browser.newPage();
+    try {
+      return await fn(page);
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  });
+  pageLock = run.catch(() => undefined);
+  return run;
 }

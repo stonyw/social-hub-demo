@@ -595,6 +595,25 @@ export function listItemsForDownload(): { id: number }[] {
     .all() as unknown as { id: number }[];
 }
 
+export interface MonitoredItemRef {
+  id: number;
+  platform_id: string;
+  like_count: number | null;
+  last_detail_at: string | null;
+}
+
+export function listMonitoredItems(): MonitoredItemRef[] {
+  return getDb()
+    .prepare(
+      `SELECT i.id, i.platform_id,
+              (SELECT like_count FROM item_detail_snapshot WHERE item_id = i.id ORDER BY fetched_at DESC, id DESC LIMIT 1) AS like_count,
+              (SELECT fetched_at FROM item_detail_snapshot WHERE item_id = i.id AND source = 'detail' ORDER BY fetched_at DESC, id DESC LIMIT 1) AS last_detail_at
+       FROM content_item i
+       WHERE i.monitor_state = 'monitoring'`,
+    )
+    .all() as unknown as MonitoredItemRef[];
+}
+
 export interface ArtifactRow {
   id: number;
   item_id: number;
