@@ -8,6 +8,24 @@ export interface HealthStatus {
   lanAddresses: string[];
 }
 
+export interface PairedDevice {
+  id: string;
+  label: string;
+  pairedAt: string;
+}
+
+export interface AccessStatus {
+  lanEnabled: boolean;
+  listenHost: string;
+  port: number;
+  localUrl: string;
+  lanUrls: string[];
+  primaryLanUrl: string | null;
+  pairing: { code: string; expiresAt: string } | null;
+  pairedDevices: PairedDevice[];
+  tokenHint: string;
+}
+
 export type ServerEvent =
   | { type: 'hello'; ts: string }
   | { type: 'status'; ts: string; dataAsOf?: string }

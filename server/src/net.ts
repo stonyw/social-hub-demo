@@ -1,6 +1,8 @@
 import net from 'node:net';
 import os from 'node:os';
 
+const PRIVATE_RANGE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+
 export function lanAddresses(): string[] {
   const out: string[] = [];
   for (const list of Object.values(os.networkInterfaces())) {
@@ -9,6 +11,11 @@ export function lanAddresses(): string[] {
     }
   }
   return out;
+}
+
+export function primaryLanAddress(): string | null {
+  const addresses = lanAddresses();
+  return addresses.find((address) => PRIVATE_RANGE.test(address)) ?? addresses[0] ?? null;
 }
 
 export function isPortFree(port: number, host: string): Promise<boolean> {

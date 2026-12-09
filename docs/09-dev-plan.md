@@ -155,5 +155,6 @@ L1：场景切点、烧录字幕 OCR、能量 / 情绪曲线（Python）；不�
 每完成一个切片追加一条记录，提交信息使用 `Px-nn` 编号。
 
 <!-- progress-log -->
+- **P0-03**（已完成）访问令牌与手机配对：访问状态持久化在 `config/access.json`（0600）；`/api/*` 与 `/ws` 强制令牌校验（timing-safe）；局域网开关通过重启监听器切换 127.0.0.1 / 0.0.0.0；一次性配对码（10 分钟 TTL）+ 二维码（`qrcode`）换取令牌；前端 `auth` slice + `TokenGate`（支持 `?token=` 与 `?pair=` 两种进入方式），设置页「访问与配对」可用。验证：无令牌 401、错误令牌 401、正确令牌 200；配对码交换成功且二次交换 403；开启局域网后 `http://192.168.31.31:4780` 可访问，二维码接口返回 data URL。备注：iOS Safari / Android Chrome 真机未验证；Windows 11 防火墙放行未验证。
 - **P0-02**（已完成）响应式 App Shell 与实时通道：桌面左导航（220px / 可折叠 56px）+ 内容区、手机底部标签导航与连接状态条；`connection` slice 记录连接状态、事件时间、「数据截至」与宿主机引导状态；服务端 `/ws` 事件总线（hello / status 心跳 / 采集与分析事件）驱动 RTK Query 缓存失效；SPA 路由回退。验证：typecheck、build、`/analysis` 路由回退 200、WebSocket 握手收到 hello。
 - **P0-01**（已完成）monorepo 骨架：`server`（Fastify + ws + 静态托管）、`web`（Vite + React 19 + MUI + RTK）、`shared`（前后端共享类型）；统一 `paths`/`config`/JSON 行日志；`/api/health` 与 SPA 同源托管。验证：macOS 上 `npm install && npm run typecheck && npm run build && npm start` 通过，`/api/health` 与 `/` 均返回正常。备注：npm 12 默认拦截依赖安装脚本，`ffmpeg-static` 需执行 `npm install-scripts approve ffmpeg-static && npm rebuild ffmpeg-static` 后才有二进制（启动脚本会覆盖）；Windows 11 待实机验证。
