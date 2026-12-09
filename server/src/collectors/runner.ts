@@ -1,6 +1,7 @@
-import type { CollectRun } from '@shared/types';
+import type { CollectRun, CollectorItem } from '@shared/types';
 import { recomputeBaseline } from '../analysis/baseline';
 import {
+  countItems,
   countRunsSince,
   createRun,
   finishRun,
@@ -13,7 +14,7 @@ import {
 } from '../db/repo';
 import { eventBus } from '../events';
 import { logger } from '../logger';
-import { enqueueBreakoutDownloads } from '../media/queue';
+import { enqueueMonitoringDownloads } from '../media/queue';
 import { sleep, withPage } from './chrome';
 import { fetchAccountCards, fetchItemDetail } from './douyin/adapter';
 import { hasSessionCookies, publishBlockGuidance } from './douyin/login';
@@ -22,6 +23,7 @@ import { saveRaw } from './raw';
 const JITTER_MIN_MS = 2_500;
 const JITTER_MAX_MS = 6_000;
 const DETAIL_LIMIT = 5;
+const FIRST_SCRAPE_LIMIT = 20;
 const BLOCK_COOLDOWN_MS = 15 * 60_000;
 const COOLDOWN_POLL_MS = 5_000;
 
@@ -47,6 +49,11 @@ let blockedUntil = 0;
 
 function jitter(): Promise<void> {
   return sleep(JITTER_MIN_MS + Math.floor(Math.random() * (JITTER_MAX_MS - JITTER_MIN_MS)));
+}
+
+// First scrape of an account enters the monitoring library with the latest 20 videos plus every pinned one.
+function firstScrapeScope(items: CollectorItem[]): CollectorItem[] {
+  return [...items.filter((item) => item.is_top), ...items.filter((item) => !item.is_top).slice(0, FIRST_SCRAPE_LIMIT)];
 }
 
 function publish(runId: number, accountId: number | null, status: string, message?: string): void {
@@ -123,7 +130,9 @@ async function runJob(job: Job): Promise<void> {
       }
 
       let details = 0;
-      for (const item of cards.items) {
+      let entered = 0;
+      const scoped = countItems(account.id) === 0 ? firstScrapeScope(cards.items) : cards.items;
+      for (const item of scoped) {
         const { item: row, isNew } = upsertItem({
           platform: 'douyin',
           platformId: item.id,
@@ -143,6 +152,7 @@ async function runJob(job: Job): Promise<void> {
             coverUrl: item.cover_url ?? null,
           });
         }
+        if (isNew) entered += 1;
 
         if (!isNew || details >= DETAIL_LIMIT) continue;
         details += 1;
@@ -173,6 +183,7 @@ async function runJob(job: Job): Promise<void> {
 
       return {
         items: cards.items.length,
+        entered,
         rawPath,
         profileName: cards.profileName,
         followers: cards.followers,
@@ -181,13 +192,13 @@ async function runJob(job: Job): Promise<void> {
 
     markAccountSuccess(account.id, { name: result.profileName ?? '', followers: result.followers });
     const baseline = recomputeBaseline(account.id);
-    enqueueBreakoutDownloads();
+    enqueueMonitoringDownloads();
     finishRun(job.runId, { status: 'success', items: result.items, rawPath: result.rawPath });
     publish(
       job.runId,
       job.accountId,
       'success',
-      `入库 ${result.items} 条作品 · 爆款 ${baseline.breakouts} 条`,
+      `入库 ${result.entered} 条新作品 · 爆款 ${baseline.breakouts} 条`,
     );
   } catch (error) {
     const code = error instanceof CollectError ? error.code : null;

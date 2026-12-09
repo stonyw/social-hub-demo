@@ -1,11 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { getItem, listDetailSnapshots, listItems } from '../../db/repo';
+import { monitoringPolicy } from '../../monitoring/policy';
 
 export function registerItems(app: FastifyInstance): void {
   app.get('/api/items', async (request) => {
     const query = request.query as {
       accountId?: string;
       lifecycle?: string;
+      monitor?: string;
       analyzed?: string;
       limit?: string;
       offset?: string;
@@ -16,7 +18,9 @@ export function registerItems(app: FastifyInstance): void {
     return listItems({
       accountId: Number.isFinite(accountId) ? accountId : undefined,
       lifecycle: query.lifecycle || undefined,
+      monitor: query.monitor === 'monitoring' || query.monitor === 'removed' ? query.monitor : undefined,
       analyzed: query.analyzed === '1' || query.analyzed === 'true' ? true : undefined,
+      monitorWindowDays: monitoringPolicy().windowDays,
       limit,
       offset,
     });
@@ -24,7 +28,7 @@ export function registerItems(app: FastifyInstance): void {
 
   app.get('/api/items/:id', async (request, reply) => {
     const id = Number((request.params as { id: string }).id);
-    const item = listItems({ id, limit: 1, offset: 0 }).items[0];
+    const item = listItems({ id, monitorWindowDays: monitoringPolicy().windowDays, limit: 1, offset: 0 }).items[0];
     if (!item) return reply.code(404).send({ error: 'not_found' });
     return item;
   });

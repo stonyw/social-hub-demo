@@ -20,7 +20,7 @@ export function enqueueDownload(itemId: number): boolean {
   return true;
 }
 
-export function enqueueBreakoutDownloads(): number {
+export function enqueueMonitoringDownloads(): number {
   let count = 0;
   for (const item of listItemsForDownload()) {
     if (enqueueDownload(item.id)) count += 1;

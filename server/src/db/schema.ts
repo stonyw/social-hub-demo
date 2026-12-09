@@ -47,6 +47,9 @@ CREATE TABLE IF NOT EXISTS content_item (
   cache_state TEXT NOT NULL DEFAULT 'none',
   analysis_state TEXT NOT NULL DEFAULT 'none',
   media_path TEXT,
+  monitor_state TEXT NOT NULL DEFAULT 'monitoring',
+  monitor_since TEXT,
+  monitor_removed_at TEXT,
   first_seen_at TEXT NOT NULL,
   last_seen_at TEXT NOT NULL,
   UNIQUE(platform, platform_id)
@@ -134,6 +137,10 @@ export function applySchema(db: DatabaseSync): void {
   db.exec(SCHEMA);
   ensureColumn(db, 'analysis_report', 'features_json', 'TEXT');
   ensureColumn(db, 'analysis_report', 'degraded_json', 'TEXT');
+  ensureColumn(db, 'content_item', 'monitor_state', "TEXT NOT NULL DEFAULT 'monitoring'");
+  ensureColumn(db, 'content_item', 'monitor_since', 'TEXT');
+  ensureColumn(db, 'content_item', 'monitor_removed_at', 'TEXT');
+  db.exec('UPDATE content_item SET monitor_since = first_seen_at WHERE monitor_since IS NULL');
 }
 
 function migrateDetailSnapshot(db: DatabaseSync): void {

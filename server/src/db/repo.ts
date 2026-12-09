@@ -218,6 +218,9 @@ export interface ItemRow {
   published_at: string | null;
   is_top: number;
   lifecycle: string;
+  monitor_state: 'monitoring' | 'removed';
+  monitor_since: string | null;
+  monitor_removed_at: string | null;
   cache_state: string;
   analysis_state: string;
   media_path: string | null;
@@ -235,8 +238,8 @@ export function upsertItem(input: ItemUpsertInput): { item: ItemRow; isNew: bool
   if (!existing) {
     const result = db
       .prepare(
-        `INSERT INTO content_item (platform, platform_id, account_id, title, text, url, cover_url, published_at, is_top, first_seen_at, last_seen_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO content_item (platform, platform_id, account_id, title, text, url, cover_url, published_at, is_top, monitor_state, monitor_since, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'monitoring', ?, ?, ?)`,
       )
       .run(
         input.platform,
@@ -248,6 +251,7 @@ export function upsertItem(input: ItemUpsertInput): { item: ItemRow; isNew: bool
         input.coverUrl ?? null,
         input.publishedAt ?? null,
         input.isTop ? 1 : 0,
+        now,
         now,
         now,
       );
@@ -366,7 +370,9 @@ export function listItems(filter: {
   id?: number;
   accountId?: number;
   lifecycle?: string;
+  monitor?: 'monitoring' | 'removed';
   analyzed?: boolean;
+  monitorWindowDays: number;
   limit: number;
   offset: number;
 }): { items: ContentItem[]; total: number } {
@@ -384,6 +390,10 @@ export function listItems(filter: {
   if (filter.lifecycle) {
     conditions.push('i.lifecycle = ?');
     params.push(filter.lifecycle);
+  }
+  if (filter.monitor) {
+    conditions.push('i.monitor_state = ?');
+    params.push(filter.monitor);
   }
   if (filter.analyzed) {
     conditions.push("i.analysis_state IN ('done', 'partial')");
@@ -436,6 +446,10 @@ export function listItems(filter: {
       publishedAt: row.published_at,
       isTop: row.is_top === 1,
       lifecycle: row.lifecycle,
+      monitorState: row.monitor_state,
+      monitorSince: row.monitor_since,
+      monitorRemovedAt: row.monitor_removed_at,
+      monitorDaysLeft: monitorDaysLeft(row, filter.monitorWindowDays),
       cacheState: row.cache_state,
       analysisState: row.analysis_state,
       firstSeenAt: row.first_seen_at,
@@ -512,6 +526,34 @@ export function setItemLifecycle(id: number, lifecycle: string): void {
   getDb().prepare('UPDATE content_item SET lifecycle = ? WHERE id = ?').run(lifecycle, id);
 }
 
+export function enterMonitoring(id: number): void {
+  getDb()
+    .prepare("UPDATE content_item SET monitor_state = 'monitoring', monitor_since = ?, monitor_removed_at = NULL WHERE id = ?")
+    .run(nowIso(), id);
+}
+
+export function removeFromMonitoring(id: number): void {
+  getDb()
+    .prepare("UPDATE content_item SET monitor_state = 'removed', monitor_removed_at = ? WHERE id = ? AND monitor_state = 'monitoring'")
+    .run(nowIso(), id);
+}
+
+export function expireMonitoring(cutoffIso: string): number {
+  const result = getDb()
+    .prepare(
+      `UPDATE content_item SET monitor_state = 'removed', monitor_removed_at = ?
+       WHERE monitor_state = 'monitoring' AND monitor_since IS NOT NULL AND monitor_since <= ?`,
+    )
+    .run(nowIso(), cutoffIso);
+  return Number(result.changes);
+}
+
+function monitorDaysLeft(row: ItemWithMetrics, windowDays: number): number | null {
+  if (row.monitor_state !== 'monitoring' || !row.monitor_since) return null;
+  const end = new Date(row.monitor_since).getTime() + windowDays * 86_400_000;
+  return Math.max(0, Math.ceil((end - Date.now()) / 86_400_000));
+}
+
 export function getItem(id: number): ItemRow | null {
   const row = getDb().prepare('SELECT * FROM content_item WHERE id = ?').get(id) as unknown as ItemRow | undefined;
   return row ?? null;
@@ -535,7 +577,7 @@ export function listCachedItems(): CachedItemRef[] {
 export function listItemsForDownload(): { id: number }[] {
   return getDb()
     .prepare(
-      "SELECT id FROM content_item WHERE lifecycle = 'breakout' AND cache_state IN ('none', 'evicted') ORDER BY published_at DESC",
+      "SELECT id FROM content_item WHERE monitor_state = 'monitoring' AND cache_state IN ('none', 'evicted') ORDER BY published_at DESC",
     )
     .all() as unknown as { id: number }[];
 }

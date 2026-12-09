@@ -84,6 +84,13 @@ export interface ItemDetailSnapshot {
   playableUrl: string | null;
 }
 
+export interface MonitoringPolicy {
+  windowDays: number;
+  defaultPerDay: number;
+  risingPerDay: number;
+  hotPerDay: number;
+}
+
 export interface ContentItem {
   id: number;
   platform: string;
@@ -97,6 +104,10 @@ export interface ContentItem {
   publishedAt: string | null;
   isTop: boolean;
   lifecycle: string;
+  monitorState: 'monitoring' | 'removed';
+  monitorSince: string | null;
+  monitorRemovedAt: string | null;
+  monitorDaysLeft: number | null;
   cacheState: string;
   analysisState: string;
   firstSeenAt: string;
